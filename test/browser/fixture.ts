@@ -51,6 +51,11 @@ export interface MountOptions {
   width?: number;
   /** Fixed container height in px (for section_mode). Default: auto. */
   height?: number;
+  /**
+   * Give each card hass before attaching it to the page (default: attach first, then set hass).
+   * The order matters for `update_interval` (see timeseries-live.spec.ts).
+   */
+  hassBeforeAttach?: boolean;
   /** Wait for the chart to be drawn. Set false for cards expected to show an error or warning. Default true. */
   waitReady?: boolean;
   /**
@@ -124,7 +129,7 @@ export class CardHarness {
     await page.addScriptTag({ url: `${ORIGIN}/card.js`, type: 'module' });
     await page.waitForFunction(() => !!customElements.get('apexcharts-card'));
     await page.evaluate(
-      ({ list, width, height }) => {
+      ({ list, width, height, before }) => {
         const w = window as any;
         const root = document.getElementById('root')!;
         w.__cards = list.map((conf: any) => {
@@ -138,13 +143,14 @@ export class CardHarness {
           } catch (e: any) {
             card.__configError = e.message;
           }
+          if (before && !card.__configError) card.hass = w.__hass;
           holder.appendChild(card);
           root.appendChild(holder);
-          if (!card.__configError) card.hass = w.__hass;
+          if (!before && !card.__configError) card.hass = w.__hass;
           return card;
         });
       },
-      { list, width: opts.width ?? 400, height: opts.height ?? 0 },
+      { list, width: opts.width ?? 400, height: opts.height ?? 0, before: !!opts.hassBeforeAttach },
     );
     const handles = list.map((_, i) => new CardHandle(page, i));
     if (opts.waitReady !== false) await this.settle();

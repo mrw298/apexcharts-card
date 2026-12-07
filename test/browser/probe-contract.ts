@@ -75,7 +75,9 @@ export interface YAxisSnapshot {
 export interface BrushSnapshot {
   xaxis: { min: number | null; max: number | null };
   selection: { min: number; max: number } | null;
-  series: { name: string; data: [number, number | null][] }[];
+  /** Rendered size of the brush chart, px, rounded. */
+  size: { width: number; height: number };
+  series: { name: string; data: [number, number | null][]; strokeWidth: number | null; opacity: number | null; curve: string | null }[];
 }
 
 /** Methods every probe exposes on window.__chartProbe. `card` is the <apexcharts-card> element. */

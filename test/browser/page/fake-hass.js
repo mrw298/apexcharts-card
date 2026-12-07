@@ -110,12 +110,27 @@
     return hass;
   };
 
+  // Home Assistant's frontend registers <mwc-ripple>; the card's action handler calls these methods on it.
+  if (!customElements.get('mwc-ripple')) {
+    customElements.define(
+      'mwc-ripple',
+      class extends HTMLElement {
+        startPress() {}
+        endPress() {}
+        startFocus() {}
+        endFocus() {}
+        startHover() {}
+        endHover() {}
+      },
+    );
+  }
+
   // Return a new hass object with some entity states replaced, as HA does on state change.
   window.__withStates = (hass, changes, when) => {
     const states = { ...hass.states };
     for (const [id, c] of Object.entries(changes)) {
-      const prev = states[id];
       const t = when ?? Date.now();
+      const prev = states[id] || { entity_id: id, attributes: { friendly_name: id.split('.')[1] }, context: { id: 'ctx' } };
       states[id] = {
         ...prev,
         state: String(c.state ?? prev.state),
@@ -123,8 +138,8 @@
         last_changed: iso(t),
         last_updated: iso(t),
       };
-      const e = hass.__spec.entities[id];
-      if (e && c.state !== undefined) (e.history = e.history || []).push([t, c.state]);
+      const e = (hass.__spec.entities[id] = hass.__spec.entities[id] || { attributes: c.attributes || {} });
+      if (c.state !== undefined) (e.history = e.history || []).push([t, c.state]);
     }
     return { ...hass, states };
   };

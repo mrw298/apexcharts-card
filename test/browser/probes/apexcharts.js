@@ -43,14 +43,18 @@
     return [[i, w.config.series[i]]];
   }
 
-  function legendItems(card) {
+  function legendItems(card, w) {
     const root = card.shadowRoot.querySelector('#graph');
+    const sizes = w.config.legend.markers && w.config.legend.markers.size;
     return [...root.querySelectorAll('.apexcharts-legend-series')].map((el) => {
+      const i = Number(el.getAttribute('rel')) - 1;
+      const size = Array.isArray(sizes) ? sizes[i] : sizes;
       const marker = el.querySelector('.apexcharts-legend-marker');
       const mb = marker ? marker.getBoundingClientRect() : { width: 0 };
       return {
         text: text(el.querySelector('.apexcharts-legend-text')),
-        markerVisible: mb.width > 0,
+        // The marker element keeps its box when the card sets its size to 0, so read the size asked for.
+        markerVisible: typeof size === 'number' ? size > 0 : mb.width > 0,
         active: !el.classList.contains('apexcharts-inactive-legend'),
       };
     });
@@ -106,7 +110,8 @@
             opacity: num(arr(w.config.fill.opacity, i)),
             fill: ft === 'gradient' ? 'gradient' : 'solid',
             gradientStops: ft === 'gradient' && st ? st.map((x) => ({ offset: x.offset, color: x.color, opacity: x.opacity })) : null,
-            stackGroup: s.group ?? null,
+            // Ungrouped series get an internal 'apexcharts-axis-N' group; report only the card's stack_group.
+            stackGroup: s.group && !String(s.group).startsWith('apexcharts-') ? s.group : null,
             dataLabelsEnabled: w.config.dataLabels.enabled && (timeseries ? labelsOn.has(i) : true),
           };
         }),
@@ -122,7 +127,7 @@
             color: (p.marker && p.marker.strokeColor) ?? null,
           })),
         },
-        legend: { show: w.config.legend.show !== false, position: w.config.legend.position ?? null, items: legendItems(card) },
+        legend: { show: w.config.legend.show !== false, position: w.config.legend.position ?? null, items: legendItems(card, w) },
         dataLabels: [
           ...card.shadowRoot.querySelectorAll(
             '#graph .apexcharts-datalabels text, #graph .apexcharts-pie-label, #graph .apexcharts-datalabels-group text',
@@ -137,7 +142,18 @@
                 brush.config.chart.selection && brush.config.chart.selection.xaxis
                   ? { min: brush.config.chart.selection.xaxis.min, max: brush.config.chart.selection.xaxis.max }
                   : null,
-              series: brush.config.series.map((s, i) => ({ name: brush.globals.seriesNames[i], data: seriesData(brush, s, i, true) })),
+              size: (() => {
+                const b = card.shadowRoot.querySelector('#brush .apexcharts-canvas');
+                const r = b ? b.getBoundingClientRect() : { width: 0, height: 0 };
+                return { width: Math.round(r.width), height: Math.round(r.height) };
+              })(),
+              series: brush.config.series.map((s, i) => ({
+                name: brush.globals.seriesNames[i],
+                data: seriesData(brush, s, i, true),
+                strokeWidth: num(arr(brush.config.stroke.width, i)),
+                opacity: num(arr(brush.config.fill.opacity, i)),
+                curve: arr(brush.config.stroke.curve, i) ?? null,
+              })),
             }
           : null,
       };
@@ -149,7 +165,14 @@
       const xf = w.config.tooltip.x && w.config.tooltip.x.formatter;
       const yf = w.config.tooltip.y && w.config.tooltip.y.formatter;
       const strip = (v) => String(Array.isArray(v) ? v.join(' ') : v).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-      return { x: xf ? strip(xf(x, opts)) : String(x), y: yf ? strip(yf(y, opts)) : String(y) };
+      // Without an x formatter the library formats the timestamp itself (e.g. from tooltip.x.format).
+      const chart = chartOf(card);
+      const xText = xf
+        ? xf(x, opts)
+        : chart.formatters
+          ? chart.formatters.xLabelFormat(w.globals.ttKeyFormatter, x, x, { i: undefined, w })
+          : x;
+      return { x: strip(xText), y: yf ? strip(yf(y, opts)) : String(y) };
     },
 
     formatYAxis(card, axisIndex, value) {
