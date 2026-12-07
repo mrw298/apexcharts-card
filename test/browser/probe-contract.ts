@@ -83,12 +83,33 @@ export interface BrushSnapshot {
   series: { name: string; data: [number, number | null][]; strokeWidth: number | null; opacity: number | null; curve: string | null }[];
 }
 
+/** A box in px from the main chart's top-left corner, rounded. */
+export interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Where the main chart put its parts, as drawn. */
+export interface LayoutSnapshot {
+  /** The plot area (inside the axes). */
+  plot: Box;
+  /** The whole legend, or null when none is drawn. */
+  legend: Box | null;
+  /** The x-axis with its tick labels and title, or null when hidden. */
+  xAxis: Box | null;
+  /** Values of the tick labels drawn on each y-axis, in config order, ascending. */
+  yTicks: number[][];
+}
+
 /** Methods every probe exposes on window.__chartProbe. `card` is the <apexcharts-card> element. */
 export interface ChartProbe {
   name: string;
   /** True once the first data load has been drawn and no update is in flight. */
   isReady(card: Element): boolean;
   snapshot(card: Element): ChartSnapshot;
+  layout(card: Element): LayoutSnapshot;
   /** Tooltip texts for a point, as the user would see them. */
   formatTooltip(card: Element, seriesIndex: number, x: number, y: number): { x: string; y: string };
   /** Y-axis tick label text for a value on a given axis. */

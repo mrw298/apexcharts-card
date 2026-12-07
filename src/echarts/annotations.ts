@@ -32,13 +32,25 @@ function label(a: EChart, l: any, position: string): any {
   };
 }
 
+const ALIGN: Record<string, string> = { start: 'left', middle: 'center', end: 'right' };
+const Y_POSITION: Record<string, string> = { left: 'insideStartTop', center: 'insideMiddleTop', right: 'insideEndTop' };
+
+/**
+ * A y line's label as ApexCharts places it: its textAnchor (default 'end') at the plot's left, centre or right
+ * (default) edge, shifted by offsetX, and 3 px above the line plus offsetY (the label's offset).
+ */
+function yLabel(a: EChart, l: any): any {
+  const base = label(a, l, Y_POSITION[l?.position] || 'insideEndTop');
+  return base.show ? { ...base, align: ALIGN[l.textAnchor] || 'right', distance: [0, 3] } : base;
+}
+
 const line = (a: EChart, an: any) => ({
   lineStyle: {
     color: an.borderColor === undefined ? undefined : a.color(an.borderColor),
     width: an.borderWidth ?? 1,
     type: dashType(an.strokeDashArray ?? 1),
   },
-  label: label(a, an.label, an.x === undefined ? 'insideEndTop' : 'insideEndBottom'),
+  label: an.x === undefined ? yLabel(a, an.label) : label(a, an.label, 'insideEndBottom'),
 });
 
 export function applyAnnotations(a: EChart, option: any): void {

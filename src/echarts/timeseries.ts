@@ -135,6 +135,45 @@ function windowRange(series: any[], xMin: number, xMax: number): [number, number
   return [Math.floor(lo / step) * step, Math.ceil(hi / step) * step];
 }
 
+/** An ApexCharts axis title → ECharts axis name options (ApexCharts' defaults: bold, 11 px y, 12 px x). */
+function axisTitle(a: EChart, title: any, fg: string, fontSize: number, rotate?: number): any {
+  if (!title?.text) return {};
+  const st = title.style || {};
+  return {
+    name: String(title.text),
+    nameLocation: 'middle',
+    nameRotate: rotate,
+    nameMoveOverlap: true,
+    nameTextStyle: {
+      color: a.color(st.color ?? fg),
+      fontSize: parseFloat(st.fontSize) || fontSize,
+      fontWeight: st.fontWeight ?? 900,
+      fontFamily: st.fontFamily,
+    },
+  };
+}
+
+/**
+ * ApexCharts' yaxis stepSize / tickAmount → ECharts tick options. With a fixed min and max, ApexCharts keeps
+ * stepSize only when it divides the range, else splits it into tickAmount equal steps; ticks start at min.
+ */
+function yTicks(y: any): any {
+  const min = num(y.min);
+  const max = num(y.max);
+  const step = num(y.stepSize);
+  const amount = num(y.tickAmount);
+  if (min === undefined || max === undefined || max <= min) {
+    return { interval: step, splitNumber: amount };
+  }
+  const range = max - min;
+  const fits = step !== undefined && Math.abs(range / step - Math.round(range / step)) < 1e-9;
+  // ponytail: ApexCharts' gcd fallback for a stepSize that conflicts with tickAmount is not ported.
+  const interval = fits ? step : amount ? range / amount : undefined;
+  if (interval === undefined) return {};
+  const values = Array.from({ length: Math.round(range / interval) + 1 }, (_, k) => min + k * interval);
+  return { interval, axisTick: { customValues: values }, axisLabel: { customValues: values } };
+}
+
 export function timeseriesOption(a: EChart): any {
   const cfg = a.w.config;
   const g = a.w.globals;
@@ -195,15 +234,23 @@ export function timeseriesOption(a: EChart): any {
     const r = windowRange(onAxis, xMin, xMax);
     return r ? () => r[end] : undefined;
   };
+  // As ApexCharts with no data at all: a 0 to 6 y scale (its default tick count at card sizes) under noData.text.
+  const empty = series.every((s: any) => !s.data.length);
   return {
     animation: false,
     textStyle: { color: fg },
-    grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
+    // The grid's box holds the axis labels and titles too.
+    grid: { left: 16, right: 16, top: 16, bottom: 8, outerBoundsMode: 'same', outerBoundsContain: 'all' },
+    graphic:
+      empty && cfg.noData?.text
+        ? [{ type: 'text', left: 'center', top: 'middle', style: { text: cfg.noData.text, fontSize: 14, fill: fg } }]
+        : [],
     xAxis: {
       type: 'time',
       min: num(cfg.xaxis?.min),
       max: num(cfg.xaxis?.max),
       show: cfg.xaxis?.labels?.show !== false || cfg.xaxis?.axisBorder?.show !== false,
+      ...axisTitle(a, cfg.xaxis?.title, fg, 12),
       // About one label per 110 px, as ApexCharts spaces them; ECharts then picks round intervals.
       splitNumber: Math.max(2, Math.floor(a.el.getBoundingClientRect().width / 110)),
       axisLabel: {
@@ -222,14 +269,21 @@ export function timeseriesOption(a: EChart): any {
       axisLine: { show: cfg.xaxis?.axisBorder?.show !== false },
       splitLine: { show: false },
     },
-    yAxis: yaxes.map((y: any, k: number) => ({
+    yAxis: yaxes.map((y: any, k: number) => {
+      const ticks = yTicks(y);
+      return {
       type: 'value',
       show: y.show !== false && cfg.yaxis?.show !== false,
       position: y.opposite ? 'right' : 'left',
       scale: true,
-      min: typeof y.min === 'function' ? (e: any) => y.min(e.min) : num(y.min) ?? fitted(k, 0),
-      max: typeof y.max === 'function' ? (e: any) => y.max(e.max) : num(y.max) ?? fitted(k, 1),
+      min: typeof y.min === 'function' ? (e: any) => y.min(e.min) : num(y.min) ?? fitted(k, 0) ?? (empty ? 0 : undefined),
+      max: typeof y.max === 'function' ? (e: any) => y.max(e.max) : num(y.max) ?? fitted(k, 1) ?? (empty ? 6 : undefined),
+      ...axisTitle(a, y.title, fg, 11, y.opposite ? -90 : 90),
+      interval: ticks.interval,
+      splitNumber: ticks.splitNumber,
+      axisTick: ticks.axisTick,
       axisLabel: {
+        ...ticks.axisLabel,
         color: fg,
         formatter: (v: number) =>
           typeof y.labels?.formatter === 'function'
@@ -237,7 +291,8 @@ export function timeseriesOption(a: EChart): any {
             : apexDefaultY(v, y.decimalsInFloat, g.yValueDecimal),
       },
       splitLine: { show: cfg.grid?.show !== false && k === 0, lineStyle: { type: 'dashed', opacity: 0.4 } },
-    })),
+      };
+    }),
     series,
   };
 }

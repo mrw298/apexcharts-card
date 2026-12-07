@@ -200,7 +200,19 @@ export class EChart {
     // LIBRARY DEFAULT: ApexCharts empties a collapsed series' values, so the card's legend shows N/A for it.
     if (this.isTimeseries) this.w.globals.collapsedSeriesIndices.forEach((i) => (this.w.globals.series[i] = []));
     this._resize();
-    this.chart.setOption(toECharts(this), { notMerge: true });
+    const option = toECharts(this);
+    this.chart.setOption(option, { notMerge: true });
+    this._fitLegend(option);
     linkBrush(this);
+  }
+
+  /** ECharts lays a top or bottom legend over the grid: move the grid's edge clear of the legend as drawn. */
+  private _fitLegend(option: any): void {
+    const pos = option.legend?.bottom === 0 ? 'bottom' : option.legend?.top === 0 ? 'top' : undefined;
+    if (!pos || !option.legend.show || !option.grid) return;
+    const ec = this.chart as any;
+    const view = ec.getViewOfComponentModel(ec.getModel().getComponent('legend'));
+    const height = view?.group.getBoundingRect().height;
+    if (height > 0) this.chart?.setOption({ grid: { [pos]: (option.grid[pos] || 0) + Math.ceil(height) + 8 } });
   }
 }

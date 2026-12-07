@@ -196,6 +196,26 @@
       return typeof c === 'function' ? c({ value, seriesIndex }) : c;
     },
 
+    layout(card) {
+      const w = chartOf(card).w;
+      const root = card.shadowRoot.querySelector('#graph .apexcharts-canvas');
+      const o = root.getBoundingClientRect();
+      const box = (els) => {
+        const rs = els.filter(Boolean).map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height);
+        if (!rs.length) return null;
+        const [x, y] = [Math.min(...rs.map((r) => r.left)), Math.min(...rs.map((r) => r.top))];
+        const [r, b] = [Math.max(...rs.map((r) => r.right)), Math.max(...rs.map((r) => r.bottom))];
+        return { x: Math.round(x - o.left), y: Math.round(y - o.top), width: Math.round(r - x), height: Math.round(b - y) };
+      };
+      const g = w.globals;
+      return {
+        plot: { x: Math.round(g.translateX), y: Math.round(g.translateY), width: Math.round(g.gridWidth), height: Math.round(g.gridHeight) },
+        legend: box([...root.querySelectorAll('.apexcharts-legend-series')]),
+        xAxis: box([root.querySelector('.apexcharts-xaxis'), root.querySelector('.apexcharts-xaxis-title')]),
+        yTicks: (g.yAxisScale || []).map((s) => [...(s.result || [])].sort((a, b) => a - b)),
+      };
+    },
+
     async clickLegend(card, seriesIndex) {
       const el = card.shadowRoot.querySelectorAll('#graph .apexcharts-legend-series')[seriesIndex];
       el.dispatchEvent(new MouseEvent('click', { bubbles: true }));

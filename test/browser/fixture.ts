@@ -13,10 +13,14 @@
 import { test as base, expect, Page } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { ChartSnapshot, HeaderSnapshot } from './probe-contract';
+import type { Box, ChartSnapshot, HeaderSnapshot, LayoutSnapshot } from './probe-contract';
 
 export { expect };
-export type { ChartSnapshot, HeaderSnapshot };
+export type { Box, ChartSnapshot, HeaderSnapshot, LayoutSnapshot };
+
+/** Whether two boxes share any area. */
+export const overlaps = (a: Box, b: Box): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 export const S = 1000;
 export const M = 60 * S;
@@ -227,6 +231,33 @@ export class CardHandle {
       const w = window as any;
       return w.__chartProbe.snapshot(w.__cards[i]);
     }, this.index);
+  }
+
+  async layout(): Promise<LayoutSnapshot> {
+    return this.page.evaluate((i) => {
+      const w = window as any;
+      return w.__chartProbe.layout(w.__cards[i]);
+    }, this.index);
+  }
+
+  /**
+   * The box of the drawn text that reads exactly `text` (whitespace-collapsed) inside the main chart, relative to
+   * the chart like LayoutSnapshot boxes; null when no such text is visible. Library-neutral: it reads the DOM text.
+   */
+  async textBox(text: string): Promise<Box | null> {
+    return this.page.evaluate(
+      ([i, want]) => {
+        const graph = (window as any).__cards[i].shadowRoot.querySelector('#graph');
+        const o = (graph.querySelector('svg')?.parentElement || graph).getBoundingClientRect();
+        const t = (e: Element) => (e.textContent || '').replace(/\s+/g, ' ').trim();
+        // The innermost element reading exactly `want`.
+        const el = [...graph.querySelectorAll('*')].reverse().find((e: Element) => t(e) === want);
+        const b = el?.getBoundingClientRect();
+        if (!b || !b.width || !b.height) return null;
+        return { x: Math.round(b.left - o.left), y: Math.round(b.top - o.top), width: Math.round(b.width), height: Math.round(b.height) };
+      },
+      [this.index, text] as [number, string],
+    );
   }
 
   async header(): Promise<HeaderSnapshot> {

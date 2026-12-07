@@ -1,4 +1,4 @@
-import { test, expect, NOW, M, CardHarness } from './fixture';
+import { test, expect, NOW, M, CardHarness, overlaps } from './fixture';
 
 const pts = (vals: number[], step = 30 * M, end = NOW): [number, number][] =>
   vals.map((v, i) => [end - (vals.length - 1 - i) * step, v]);
@@ -143,5 +143,132 @@ test.describe('locale fallback', () => {
     // 12-hour choice still follows HA's language (en). Without `locale` the card uses HA's 'en': "PM".
     expect((await mount({ locale: 'xx' })).x).toBe('12:00:00 pm');
     expect((await mount({})).x).toBe('12:00:00 PM');
+  });
+});
+
+test.describe('Chart parts do not overlap', () => {
+  // 15 series with long-ish names: the legend wraps onto several rows.
+  const MANY: Record<string, { history: [number, number][] }> = {};
+  for (let k = 0; k < 15; k++) MANY[`sensor.room_${k}`] = { history: pts([18 + k / 3, 19, 20 - k / 4]) };
+  const manySeries = Object.keys(MANY).map((entity) => ({ entity }));
+
+  test('a legend wrapping onto several rows sits below the x-axis and its title', async ({ cards }) => {
+    const [card] = await cards.mount(
+      {
+        type: 'custom:apexcharts-card',
+        graph_span: '2h',
+        apex_config: { xaxis: { title: { text: 'Time' } } },
+        series: manySeries,
+      },
+      { hass: { entities: MANY } },
+    );
+    const { plot, legend, xAxis } = await card.layout();
+    expect(legend).not.toBeNull();
+    expect(xAxis).not.toBeNull();
+    expect(legend!.height).toBeGreaterThan(40);
+    expect(overlaps(legend!, plot)).toBe(false);
+    expect(overlaps(legend!, xAxis!)).toBe(false);
+  });
+
+  test('a top legend (minimal layout) sits above the plot', async ({ cards }) => {
+    const [card] = await cards.mount(
+      { type: 'custom:apexcharts-card', graph_span: '2h', layout: 'minimal', series: manySeries },
+      { hass: { entities: MANY } },
+    );
+    const { plot, legend } = await card.layout();
+    expect(legend).not.toBeNull();
+    expect(overlaps(legend!, plot)).toBe(false);
+    expect(legend!.y).toBeLessThan(plot.y);
+  });
+
+  test('a legend item too long for one line wraps inside the card', async ({ cards }) => {
+    const name = 'Solis inverter battery charge and discharge power today total';
+    const [card] = await cards.mount(
+      { type: 'custom:apexcharts-card', graph_span: '2h', series: [{ entity: 'sensor.a', name }, { entity: 'sensor.b' }] },
+      { hass: HASS, width: 300 },
+    );
+    const { legend } = await card.layout();
+    expect(legend!.x).toBeGreaterThanOrEqual(0);
+    expect(legend!.x + legend!.width).toBeLessThanOrEqual((await card.snapshot()).size.width);
+  });
+
+  test('axis titles are drawn outside the plot', async ({ cards }) => {
+    const [card] = await cards.mount(
+      {
+        type: 'custom:apexcharts-card',
+        graph_span: '2h',
+        apex_config: { xaxis: { title: { text: 'Time' } } },
+        yaxis: [{ apex_config: { title: { text: 'Temperature (°C)' } } }],
+        series: TWO,
+      },
+      { hass: HASS },
+    );
+    const { plot } = await card.layout();
+    const x = await card.textBox('Time');
+    const y = await card.textBox('Temperature (°C)');
+    expect(x).not.toBeNull();
+    expect(y).not.toBeNull();
+    expect(x!.y).toBeGreaterThanOrEqual(plot.y + plot.height);
+    expect(y!.x + y!.width).toBeLessThanOrEqual(plot.x);
+    // Rotated to read upwards along the axis.
+    expect(y!.height).toBeGreaterThan(y!.width);
+  });
+});
+
+test.describe('y-axis ticks from apex_config', () => {
+  const ticks = async (cards: CardHarness, yaxis: object) => {
+    const [card] = await cards.mount(
+      { type: 'custom:apexcharts-card', graph_span: '2h', yaxis: [yaxis], series: [{ entity: 'sensor.a' }] },
+      { hass: HASS },
+    );
+    return (await card.layout()).yTicks;
+  };
+
+  test('tickAmount splits a fixed range into that many steps', async ({ cards }) => {
+    expect(await ticks(cards, { min: 0, max: 30, apex_config: { tickAmount: 3 } })).toEqual([[0, 10, 20, 30]]);
+  });
+
+  test('stepSize that divides a fixed range sets the step', async ({ cards }) => {
+    expect(await ticks(cards, { min: 0, max: 1000, apex_config: { stepSize: 250 } })).toEqual([[0, 250, 500, 750, 1000]]);
+  });
+});
+
+test.describe('y annotation labels', () => {
+  const mount = async (cards: CardHarness, label: object) => {
+    const [card] = await cards.mount(
+      {
+        type: 'custom:apexcharts-card',
+        graph_span: '2h',
+        yaxis: [{ min: 0, max: 4 }],
+        series: [{ entity: 'sensor.a' }],
+        apex_config: { annotations: { yaxis: [{ y: 2, label: { text: 'Skimmer Bottom', ...label } }] } },
+      },
+      { hass: HASS },
+    );
+    return { plot: (await card.layout()).plot, text: (await card.textBox('Skimmer Bottom'))! };
+  };
+
+  test('default: the label ends at the right edge of the plot', async ({ cards }) => {
+    const { plot, text } = await mount(cards, {});
+    expect(Math.abs(text.x + text.width - (plot.x + plot.width))).toBeLessThanOrEqual(8);
+  });
+
+  test("position 'left' with offsetX: the label ends offsetX from the left edge", async ({ cards }) => {
+    const { plot, text } = await mount(cards, { position: 'left', offsetX: 150 });
+    expect(Math.abs(text.x + text.width - (plot.x + 150))).toBeLessThanOrEqual(8);
+  });
+});
+
+test.describe('no data', () => {
+  test('a series with no history: axes with a 0 to 6 scale and the Loading... text', async ({ cards }) => {
+    const [card] = await cards.mount(
+      { type: 'custom:apexcharts-card', graph_span: '2h', series: [{ entity: 'sensor.empty' }] },
+      { hass: { entities: { 'sensor.empty': { state: 'unavailable', history: [] } } } },
+    );
+    const { xAxis, yTicks } = await card.layout();
+    expect(xAxis).not.toBeNull();
+    expect(yTicks[0][0]).toBe(0);
+    expect(yTicks[0][yTicks[0].length - 1]).toBe(6);
+    expect(await card.textBox('Loading...')).not.toBeNull();
   });
 });

@@ -19,6 +19,15 @@ export function legendVisible(a: EChart): boolean {
   return isPolar(cfg.chart?.type) || a.w.globals.seriesNames.length > 1 || !!cfg.legend?.showForSingleSeries;
 }
 
+let measure: CanvasRenderingContext2D | null = null;
+/** Drawn width of `text` in the legend's font (bold, as the card bolds the value part). */
+function textWidth(text: string): number {
+  measure = measure || document.createElement('canvas').getContext('2d');
+  if (!measure) return 0;
+  measure.font = 'bold 12px sans-serif';
+  return measure.measureText(text).width;
+}
+
 export function applyLegend(a: EChart, option: any): void {
   const cfg = a.w.config;
   const names = a.w.globals.seriesNames;
@@ -28,13 +37,21 @@ export function applyLegend(a: EChart, option: any): void {
   const fills = cfg.legend?.markers?.fillColors;
   const position = cfg.legend?.position || 'bottom';
   const fg = a.color(cfg.chart?.foreColor || 'var(--primary-text-color)');
+  // As ApexCharts' HTML legend: an item too long for one line wraps (padding 5 + marker 12 + gap 5, each side).
+  const room = a.el.getBoundingClientRect().width - 44;
   option.legend = {
     show: legendVisible(a),
     type: 'plain',
     data: keys.map((name, i) => {
       const size = perSeries(sizes, i);
       const fill = perSeries(fills, i);
-      return { name, icon: size === 0 ? 'none' : 'circle', ...(fill ? { itemStyle: { color: a.color(fill) } } : {}) };
+      const long = room > 0 && textWidth(plain(legendText(a, i))) > room;
+      return {
+        name,
+        icon: size === 0 ? 'none' : 'circle',
+        ...(fill ? { itemStyle: { color: a.color(fill) } } : {}),
+        ...(long ? { textStyle: { width: room, overflow: 'break' } } : {}),
+      };
     }),
     selected: Object.fromEntries(keys.map((n) => [n, !a.hidden.has(n)])),
     formatter: (name: string) => rich(legendText(a, keys.indexOf(name))),
@@ -43,9 +60,7 @@ export function applyLegend(a: EChart, option: any): void {
     itemHeight: 12,
     ...(position === 'top' ? { top: 0 } : position === 'left' ? { left: 0, orient: 'vertical' } : position === 'right' ? { right: 0, orient: 'vertical' } : { bottom: 0 }),
   };
-  if (option.legend.show && option.grid && (position === 'top' || position === 'bottom')) {
-    option.grid[position] = (option.grid[position] || 0) + 28;
-  }
+  // The grid makes room for a top or bottom legend once it is drawn and its height known (EChart.fitLegend).
 }
 
 /** The tooltip's x header, as ApexCharts would show it. */

@@ -291,6 +291,32 @@
       };
     },
 
+    layout(card) {
+      const ec = adapterOf(card).chart;
+      const model = ec.getModel();
+      const r = (b) => ({ x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) });
+      const viewBox = (m) => {
+        const view = m && ec.getViewOfComponentModel(m);
+        if (!view || !m.get('show')) return null;
+        const b = view.group.getBoundingRect().clone();
+        view.group.updateTransform();
+        if (view.group.transform) b.applyTransform(view.group.transform);
+        return b.width && b.height ? r(b) : null;
+      };
+      const yAxes = model.getComponent('yAxis') ? model.queryComponents({ mainType: 'yAxis' }) : [];
+      return {
+        plot: r(model.getComponent('grid').coordinateSystem.getRect()),
+        legend: viewBox(model.getComponent('legend')),
+        xAxis: viewBox(model.getComponent('xAxis')),
+        yTicks: yAxes.map((m) =>
+          m.axis
+            .getTicksCoords()
+            .map((t) => Number(t.tickValue))
+            .sort((a, b) => a - b),
+        ),
+      };
+    },
+
     formatTooltip(card, seriesIndex, x, y) {
       const a = adapterOf(card);
       return { x: a.formatTooltipX(x, seriesIndex), y: a.formatTooltipY(seriesIndex, y) };
