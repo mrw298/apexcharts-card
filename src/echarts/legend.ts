@@ -1,6 +1,6 @@
 // Legend, tooltip and data labels.
 import type { EChart } from './chart';
-import { isPolar, opts, perSeries } from './util';
+import { isPolar, opts, perSeries, seriesKey } from './util';
 import { apexDate, esc, plain, rich } from './format';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -22,18 +22,22 @@ export function legendVisible(a: EChart): boolean {
 export function applyLegend(a: EChart, option: any): void {
   const cfg = a.w.config;
   const names = a.w.globals.seriesNames;
+  const keys = a.isTimeseries ? names.map((_, i) => seriesKey(names, i)) : names;
   const sizes = cfg.legend?.markers?.size;
+  // Colour thresholds: the card gives the legend markers the plain series colours.
+  const fills = cfg.legend?.markers?.fillColors;
   const position = cfg.legend?.position || 'bottom';
   const fg = a.color(cfg.chart?.foreColor || 'var(--primary-text-color)');
   option.legend = {
     show: legendVisible(a),
     type: 'plain',
-    data: names.map((name, i) => {
+    data: keys.map((name, i) => {
       const size = perSeries(sizes, i);
-      return { name, icon: size === 0 ? 'none' : 'circle' };
+      const fill = perSeries(fills, i);
+      return { name, icon: size === 0 ? 'none' : 'circle', ...(fill ? { itemStyle: { color: a.color(fill) } } : {}) };
     }),
-    selected: Object.fromEntries(names.map((n) => [n, !a.hidden.has(n)])),
-    formatter: (name: string) => rich(legendText(a, names.indexOf(name))),
+    selected: Object.fromEntries(keys.map((n) => [n, !a.hidden.has(n)])),
+    formatter: (name: string) => rich(legendText(a, keys.indexOf(name))),
     textStyle: { color: fg, rich: { b: { fontWeight: 'bold', color: fg } } },
     itemWidth: 12,
     itemHeight: 12,
@@ -77,12 +81,32 @@ export function applyTooltip(a: EChart, option: any): void {
       const head = x === undefined ? '' : `<div>${esc(formatTooltipX(a, x, list[0].seriesIndex, list[0].dataIndex))}</div>`;
       const rows = list
         .filter((p: any) => !String(p.seriesId).startsWith('__'))
-        .map((p: any) => `<div>${p.marker}${esc(p.seriesName)}: <b>${esc(formatTooltipY(a, p.seriesIndex, p.value?.[1], p.dataIndex))}</b></div>`);
+        .map((p: any) => `<div>${p.marker}${esc(a.w.globals.seriesNames[p.seriesIndex])}: <b>${esc(formatTooltipY(a, p.seriesIndex, p.value?.[1], p.dataIndex))}</b></div>`);
       return head + rows.join('');
     },
   };
 }
 
-export function applyDataLabels(_a: EChart, _option: any): void {
-  // Not yet ported.
+/** Time-series data labels (pie/donut/radialBar labels are drawn by polar.ts). */
+export function applyDataLabels(a: EChart, option: any): void {
+  const dl = a.w.config.dataLabels || {};
+  if (!a.isTimeseries || !dl.enabled) return;
+  const on: number[] | undefined = dl.enabledOnSeries;
+  option.series.forEach((s: any, i: number) => {
+    if (Array.isArray(on) && !on.includes(i)) return;
+    const formatter = (p: any) => {
+      // The value ApexCharts' formatter gets is its parsed series value, not the raw data.
+      const y = a.w.globals.series[i]?.[p.dataIndex];
+      if (y === null || y === undefined) return '';
+      const t = typeof dl.formatter === 'function' ? dl.formatter(y, opts(a, i, p.dataIndex)) : y;
+      return t === null || t === undefined ? '' : plain(t);
+    };
+    const bg = s.itemStyle?.color;
+    // ApexCharts' look: white text inside columns; elsewhere white text on a box of the series colour.
+    const box = { backgroundColor: bg, borderColor: '#fff', borderWidth: 1, borderRadius: 2, padding: [2, 4] };
+    s.label = { show: true, formatter, fontSize: 12, fontWeight: 600, color: '#fff' };
+    if (s.type !== 'bar') Object.assign(s.label, typeof bg === 'string' ? box : { color: 'inherit' });
+    // ECharts draws line labels on the point symbols, so keep them but at size 0 (ApexCharts markers.size 0).
+    if (s.type === 'line') Object.assign(s, { showSymbol: true, symbolSize: 0 });
+  });
 }

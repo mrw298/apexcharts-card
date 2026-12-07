@@ -50,12 +50,43 @@
     return 'straight';
   }
 
-  function gradientOf(s) {
-    const c = [s.areaStyle && s.areaStyle.color, s.lineStyle && s.lineStyle.color, s.itemStyle && s.itemStyle.color].find(
+  /** '#rgb', '#rrggbb', '#rrggbbaa', 'rgb()' or 'rgba()' → [r, g, b, a], else null. */
+  function rgbaOf(c) {
+    const s = String(c).trim().toLowerCase();
+    let m = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/);
+    if (m) {
+      const h = m[1].length === 3 ? [...m[1]].map((x) => x + x).join('') : m[1];
+      return [0, 2, 4].map((k) => parseInt(h.slice(k, k + 2), 16)).concat(h.length === 8 ? parseInt(h.slice(6), 16) / 255 : 1);
+    }
+    m = s.match(/^rgba?\(([^)]*)\)$/);
+    if (!m) return null;
+    const p = m[1].split(',').map(Number);
+    return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
+  }
+
+  function gradientObj(s) {
+    return [s.areaStyle && s.areaStyle.color, s.lineStyle && s.lineStyle.color, s.itemStyle && s.itemStyle.color].find(
       (x) => x && typeof x === 'object' && Array.isArray(x.colorStops),
     );
-    if (!c) return null;
-    return c.colorStops.map((st) => ({ offset: Math.round(st.offset * 1000) / 10, color: st.color, opacity: st.opacity ?? 1 }));
+  }
+
+  /**
+   * Vertical (colour threshold) stops as ECharts got them. ECharts stops have no opacity of their own, so the card's
+   * stop colour and opacity are folded into one rgba colour; a stop is reported as the card's {color, opacity} only
+   * when the colour ECharts got paints exactly that, otherwise as ECharts' colour with opacity 1.
+   */
+  function gradientOf(s, asked) {
+    const c = gradientObj(s);
+    if (!c || c.x !== c.x2) return null;
+    return c.colorStops.map((st, k) => {
+      const offset = Math.round(st.offset * 1000) / 10;
+      const want = (asked || [])[k];
+      const got = rgbaOf(st.color);
+      const exp = want && rgbaOf(want.color);
+      const same =
+        got && exp && [0, 1, 2].every((j) => got[j] === exp[j]) && Math.abs(got[3] - exp[3] * (want.opacity ?? 1)) < 0.005;
+      return same ? { offset, color: want.color, opacity: want.opacity } : { offset, color: st.color, opacity: 1 };
+    });
   }
 
   function formattedLabels(ec, option) {
@@ -149,11 +180,13 @@
         }));
       } else {
         series = userSeries(option).map((s, i) => {
-          const stops = gradientOf(s);
+          const allStops = (cfg.fill && cfg.fill.gradient && cfg.fill.gradient.colorStops) || [];
+          const stops = gradientOf(s, Array.isArray(allStops[i]) ? allStops[i] : allStops);
           const askedDash = arr(cfg.stroke && cfg.stroke.dashArray, i);
           const lineType = s.lineStyle && s.lineStyle.type;
           return {
-            name: s.name,
+            // Repeated names carry zero-width-space suffixes (see seriesKey in src/echarts/util.ts).
+            name: s.name.replace(/\u200b/g, ''),
             type: seriesType(s),
             data: (s.data || []).map((p) => (Array.isArray(p) ? [p[0], p[1]] : [p.value[0], p.value[1]])),
             color: colorAt(i),
@@ -172,7 +205,7 @@
               : s.type === 'line'
                 ? num(arr(cfg.fill && cfg.fill.opacity, i))
                 : num(s.itemStyle && s.itemStyle.opacity),
-            fill: stops ? 'gradient' : 'solid',
+            fill: gradientObj(s) ? 'gradient' : 'solid',
             gradientStops: stops,
             stackGroup: s.stack && s.stack !== 'stacked' ? s.stack : null,
             dataLabelsEnabled: !!(s.label && s.label.show),
@@ -249,7 +282,9 @@
 
     async clickLegend(card, seriesIndex) {
       const a = adapterOf(card);
-      const name = a.w.globals.seriesNames[seriesIndex];
+      const name = POLAR.includes(a.w.config.chart.type)
+        ? a.w.globals.seriesNames[seriesIndex]
+        : userSeries(a.chart.getOption())[seriesIndex].name;
       a.chart.dispatchAction({ type: 'legendToggleSelect', name });
       await new Promise((r) => setTimeout(r, 300));
     },
