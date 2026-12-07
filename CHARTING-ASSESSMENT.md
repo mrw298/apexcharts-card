@@ -154,7 +154,7 @@ What would change the conclusion:
 Changes in this worktree (uncommitted):
 - `package.json`: `"apexcharts": "4.7.0"` (exact pin). The `LICENSE` file in the installed package is MIT.
 - `src/apexcharts-card.ts` (`_updateData`): for pie, donut and radialBar, call `updateSeries()` after `updateOptions()`. ApexCharts 4.7.0 stores `series` passed through `updateOptions()` for these chart types but never recomputes them, so the charts stayed on "no data". Time-series charts are unaffected.
-- `test/harness.html`: the regression harness below.
+- A one-off regression page (since replaced by the characterisation suite in `test/`, see section 9).
 
 How it was tested: a local page loads the built card with a fake `hass` object (deterministic history, statistics and states, fixed clock) and renders 13 cards covering every feature in section 3: mixed line/area/column with extremas, now marker and header; stacked columns with stack groups and totals; multi y-axis with soft min/max and `align_to`; colour thresholds; brush; pie; donut; radialBar; scatter; minimal layout with statistics; `apex_config` with an `EVAL:` formatter, a y-axis annotation and `hidden_by_default`; offset comparison with `extend_to` and `data_generator`; `section_mode`. The same page was run against the v5.3.3 build (baseline) and the 4.7.0 build, and 19 DOM measures per card were compared (series and path counts, bars, slices, annotations text, data labels, legend text, y-axis labels and count, gradient stops, brush selection, header text, hidden series, SVG height).
 
@@ -169,7 +169,7 @@ Not covered: a real Home Assistant instance, touch and tap actions, the tooltip 
 
 Note: `npm run build` fails in a git worktree because ESLint also picks up the parent checkout's `.eslintrc.yaml`. The config in this repo is fine; `npx eslint --no-eslintrc -c .eslintrc.yaml src/*.ts` passes. Adding `root: true` to `.eslintrc.yaml` would fix it.
 
-To rerun: `npm run rollup`, copy `dist/apexcharts-card.js` to `test/card-v4.js` (and a v5 build to `test/card-v5.js`), serve `test/` over HTTP and open `harness.html?v=4` or `?v=5`.
+To rerun the equivalent checks now: `npm test` (see section 9).
 
 ## 8. Could an `apex_config` shim translate options to a replacement library?
 
@@ -188,6 +188,34 @@ How much it can cover, by kind of option:
 What decides whether it is worth it:
 - **Which keys people actually use.** A shim for the 20 to 40 most-used paths probably covers most real dashboards, but that is a guess. Before building it, collect real configs: your own dashboards, plus `apex_config` examples from the Home Assistant community forum thread and the GitHub issues. Count paths, and support in order of frequency.
 - **Target library.** For ECharts the shim is mostly a translation table. For D3 the shim's list of supported keys is really a list of features you would have to implement, so it multiplies the D3 effort rather than reducing it.
-- **Silent differences.** Even a correct mapping will not look pixel-identical. The harness in section 7 (same config, two builds, compare) is the way to keep that honest.
+- **Silent differences.** Even a correct mapping will not look pixel-identical. The characterisation suite in section 9 (same tests, neutral probe per library) is the way to keep that honest.
 
 Recommendation: with the 4.7.0 pin working, `apex_config` keeps working unchanged today, so a shim is only needed if and when you leave ApexCharts. If you do, build the shim for ECharts, data-driven from real configs, and keep a native `echarts_config` passthrough alongside it for anything the shim does not cover.
+
+## 9. Characterisation test suite (branch `feat/echarts-port`, 2026-12-07)
+
+A suite of 731 tests now pins down current behaviour so an ECharts port can be proven equivalent:
+
+| Layer | Tests | Survives the port |
+|---|---|---|
+| Unit (Vitest): data pipeline, config, utils, card computations | 424 | Yes, except 4 assertions marked `APEX OUTPUT` |
+| Browser (Playwright, system Chrome): what the card draws and how it behaves | 307 | Yes; only the probe (`test/browser/probes/apexcharts.js`) is rewritten |
+
+How to prove the port: write `test/browser/probes/echarts.js` that returns the same `ChartSnapshot` (`test/browser/probe-contract.ts`), then `CHART_PROBE=echarts npm run test:browser`. Rules and markers are in `test/README.md`.
+
+Evidence that the tests catch regressions: 15 one-line bugs were planted in `src/` one at a time (aggregation, statistics alignment, N/A text, area opacity, default precision, invert, radialBar percentage, extremas label, soft min, header colours, now marker, pie percent labels, tooltip unit, default curve, series offset). Every one made at least one test fail. Browser runs were stable over 3 repeats (921 of 921).
+
+Markers in the tests: 82 `QUIRK` (current behaviour that looks surprising, asserted as-is), 8 `LIBRARY DEFAULT` (visible behaviour that comes from an ApexCharts default the port must reproduce deliberately), 24 `@shim` (the `apex_config` contract).
+
+Likely real bugs found (asserted as current behaviour, worth deciding on before or during the port):
+- With `update_interval`, if Home Assistant gives the card `hass` after attaching it, the first tick runs before the chart exists and the card never loads. Whether HA's real ordering triggers this is not verified.
+- Y-axis auto range uses the wrong series when an earlier series has `show.in_chart: false`.
+- `align_to` with negative data flips the sign of the max (max -7, align_to 5 gives +5).
+- A `transform` or `data_generator` that throws once leaves the series stuck: later updates never run.
+- `toggle` action on a sensor calls `sensor.turn_off`.
+- `config_templates` used outside a dashboard fails with a raw TypeError; radialBar with `min` equal to `max` gives NaN.
+
+Known limits of the suite:
+- Runs against the auto-updating system Chrome, and many assertions compare exact locale-formatted date and number strings. A Chrome or ICU update can change those (for example the narrow space before AM/PM). Pinning Playwright's bundled Chromium would remove that risk at the cost of a browser download.
+- The fixture waits a fixed 400 ms after each update for post-update hooks such as `hidden_by_default`.
+- Not covered: the user dragging the brush selection, real HA (as opposed to the fake `hass`), touch input, the visual editor.

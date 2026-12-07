@@ -31,7 +31,8 @@ test.describe('hidden_by_default', () => {
     const snap = await c.snapshot();
     expect(snap.series.map((s) => s.visible)).toEqual([true, false]);
     expect(snap.series[0].data).toEqual(three(1, 2, 3));
-    // QUIRK: the legend value of a hidden series reads N/A, not its last value.
+    // QUIRK + LIBRARY DEFAULT: the legend value of a hidden series reads N/A, not its last value, because the
+    // card reads the library's live series values and the library empties them for hidden series.
     expect(snap.legend.items).toEqual([
       { text: 'a: 3 W', markerVisible: true, active: true },
       { text: 'b: N/A', markerVisible: true, active: false },
@@ -64,7 +65,7 @@ test.describe('legend click', () => {
     await c.clickLegend(0);
     const snap = await c.snapshot();
     expect(snap.series.map((s) => s.visible)).toEqual([false, true]);
-    // QUIRK: hidden series lose their legend value (N/A, unit kept).
+    // QUIRK + LIBRARY DEFAULT: hidden series lose their legend value (N/A, unit kept); see hidden_by_default.
     expect(snap.legend.items[0]).toEqual({ text: 'a: N/A W', markerVisible: true, active: false });
   });
 

@@ -39,5 +39,5 @@ test('line chart: history is fetched, drawn and the header shows the last state'
   expect(header.title).toBe('Smoke');
   expect(header.states).toEqual([{ value: '14', uom: '°C', name: 'temp', color: null, clickable: true }]);
 
-  expect(await card.formatTooltip(0, NOW, 14)).toEqual({ x: expect.stringContaining('12:00:00'), y: '14 °C' });
+  expect(await card.formatTooltip(0, NOW, 14)).toEqual({ x: '12:00:00 PM', y: '14 °C' });
 });

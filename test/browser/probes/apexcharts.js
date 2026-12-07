@@ -2,6 +2,7 @@
 // This is the ONLY test file allowed to know about ApexCharts. Plain JS, injected into the page.
 (() => {
   const TIMESERIES = ['line', 'scatter', undefined, null];
+  const norm = (t) => String(t).replace(/\s+/g, ' ').trim();
   const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
   const arr = (v, i) => (Array.isArray(v) ? v[i] : v);
   const num = (v) => (typeof v === 'number' && !Number.isNaN(v) ? v : null);
@@ -112,22 +113,29 @@
             gradientStops: ft === 'gradient' && st ? st.map((x) => ({ offset: x.offset, color: x.color, opacity: x.opacity })) : null,
             // Ungrouped series get an internal 'apexcharts-axis-N' group; report only the card's stack_group.
             stackGroup: s.group && !String(s.group).startsWith('apexcharts-') ? s.group : null,
-            dataLabelsEnabled: w.config.dataLabels.enabled && (timeseries ? labelsOn.has(i) : true),
+            // pie/donut: the card's formatter blanks slices whose series sets show.datalabels: false.
+            dataLabelsEnabled:
+              w.config.dataLabels.enabled &&
+              (timeseries ? labelsOn.has(i) : ((card._config.series_in_graph[i] || {}).show || {}).datalabels !== false),
           };
         }),
         yaxes: ax,
         annotations: {
-          xLines: (ann.xaxis || []).map((a) => ({ x: a.x, label: (a.label && a.label.text) ?? null, color: a.borderColor ?? null })),
-          yLines: (ann.yaxis || []).map((a) => ({ y: a.y, label: (a.label && a.label.text) ?? null, color: a.borderColor ?? null })),
+          xLines: (ann.xaxis || []).map((a) => ({ x: a.x, label: a.label && a.label.text != null ? norm(a.label.text) : null, color: a.borderColor ?? null })),
+          yLines: (ann.yaxis || []).map((a) => ({ y: a.y, label: a.label && a.label.text != null ? norm(a.label.text) : null, color: a.borderColor ?? null })),
           points: (ann.points || []).map((p) => ({
             x: p.x,
             y: p.y ?? null,
-            label: (p.label && p.label.text) ?? null,
+            label: p.label && p.label.text != null ? norm(p.label.text) : null,
             seriesIndex: p.seriesIndex ?? null,
             color: (p.marker && p.marker.strokeColor) ?? null,
           })),
         },
-        legend: { show: w.config.legend.show !== false, position: w.config.legend.position ?? null, items: legendItems(card, w) },
+        legend: (() => {
+          const items = legendItems(card, w);
+          // Visible only if the library actually drew legend items (it hides single-series legends itself).
+          return { show: w.config.legend.show !== false && items.length > 0, position: w.config.legend.position ?? null, items };
+        })(),
         dataLabels: [
           ...card.shadowRoot.querySelectorAll(
             '#graph .apexcharts-datalabels text, #graph .apexcharts-pie-label, #graph .apexcharts-datalabels-group text',

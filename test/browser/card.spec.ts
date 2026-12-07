@@ -259,31 +259,41 @@ test.describe('cache', () => {
 });
 
 test.describe('update_delay', () => {
-  test('defaults to 1.5 s between a state change and the refresh', async ({ cards }) => {
-    const [c] = await cards.mount(card(), { hass: hass() });
+  // Time from the state change to the first new history request, measured by polling recorded calls.
+  const msToRefetch = async (cards: any) => {
     const before = (await historyCalls(cards)).length;
     const t0 = Date.now();
-    await cards.setStates({ 'sensor.temp': { state: 13 } });
-    expect(Date.now() - t0).toBeGreaterThanOrEqual(1500);
-    expect((await historyCalls(cards)).length).toBe(before + 1);
+    await cards.setStates({ 'sensor.temp': { state: 13 } }, { wait: false });
+    await expect.poll(async () => (await historyCalls(cards)).length, { intervals: [25], timeout: 10000 }).toBe(before + 1);
+    return Date.now() - t0;
+  };
+
+  test('defaults to 1.5 s between a state change and the refresh', async ({ cards }) => {
+    const [c] = await cards.mount(card(), { hass: hass() });
+    const ms = await msToRefetch(cards);
+    expect(ms).toBeGreaterThanOrEqual(1500);
+    expect(ms).toBeLessThan(2500);
+    await cards.settle();
     expect((await c.header()).states[0].value).toBe('13');
   });
 
   test('update_delay changes the wait before the refresh', async ({ cards }) => {
     const [c] = await cards.mount(card({ update_delay: '4s' }), { hass: hass() });
-    const t0 = Date.now();
-    await cards.setStates({ 'sensor.temp': { state: 13 } });
-    expect(Date.now() - t0).toBeGreaterThanOrEqual(4000);
+    const ms = await msToRefetch(cards);
+    expect(ms).toBeGreaterThanOrEqual(4000);
+    expect(ms).toBeLessThan(5000);
+    await cards.settle();
     expect((await c.header()).states[0].value).toBe('13');
   });
 
-  test('nothing is fetched or redrawn during the delay', async ({ cards }) => {
+  test('nothing is fetched or redrawn during the delay', async ({ cards, page }) => {
     const [c] = await cards.mount(card({ update_delay: '3s' }), { hass: hass() });
     const before = await historyCalls(cards);
     await cards.setStates({ 'sensor.temp': { state: 13 } }, { wait: false });
+    // Check near the end of the delay, not only at the start.
+    await page.waitForTimeout(2600);
     expect(await historyCalls(cards)).toEqual(before);
     expect((await c.header()).states[0].value).toBe('12');
-    await cards.settle();
-    expect((await c.header()).states[0].value).toBe('13');
+    await expect.poll(async () => (await c.header()).states[0].value, { timeout: 10000 }).toBe('13');
   });
 });

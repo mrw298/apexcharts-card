@@ -85,7 +85,7 @@ test.describe('brush experimental feature', () => {
     expect(snap.series.map((s) => s.name)).toEqual(['a', 'b']);
   });
 
-  test('the brush is 120 px high by default @shim', async ({ cards }) => {
+  test('the brush is 120 px high by default', async ({ cards }) => {
     const snap = await (await mountBrush(cards, {})).snapshot();
     expect(snap.brush!.size.height).toBe(120);
   });

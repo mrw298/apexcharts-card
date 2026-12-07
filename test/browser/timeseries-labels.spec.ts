@@ -79,8 +79,9 @@ test.describe('show.datalabels', () => {
     );
     const snap = await c.snapshot();
     expect(snap.series.map((s) => s.dataLabelsEnabled)).toEqual([true, false, false]);
-    // QUIRK: the total adds every series at that x, including stack group g2 (20+1+4, 30+2+5, 40+3+6),
-    // not just the labelled series' own group (which would be 21, 32, 43).
+    // QUIRK + LIBRARY DEFAULT: the total adds every series at that x, including stack group g2 (20+1+4,
+    // 30+2+5, 40+3+6), not just the labelled series' own group (21, 32, 43). The card reads the library's
+    // all-series stacked totals, so the port must compute this sum itself.
     expect(snap.dataLabels).toEqual(['25', '37', '49']);
   });
 });
@@ -88,7 +89,8 @@ test.describe('show.datalabels', () => {
 test.describe('legend', () => {
   test('a single series chart shows no legend items', async ({ cards }) => {
     const [c] = await cards.mount(card([{ entity: 'sensor.power' }]), { hass: HASS });
-    // QUIRK: legend_value defaults to true, but with one series no legend is drawn at all.
+    // LIBRARY DEFAULT: ApexCharts hides the legend for a single series (legend.showForSingleSeries: false);
+    // the card does not set it, even though legend_value defaults to true.
     expect((await c.snapshot()).legend.items).toEqual([]);
   });
 

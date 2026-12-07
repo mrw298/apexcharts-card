@@ -44,6 +44,7 @@ test.describe('Sections Views: section_mode', () => {
 
   test('without section_mode the chart keeps its own height inside a fixed-height container', async ({ cards }) => {
     const [card] = await cards.mount(conf, { hass: HASS, height: 500 });
+    // LIBRARY DEFAULT: the card sets no height; 248 px is ApexCharts' automatic width / 1.61 for 400 px.
     expect((await card.snapshot()).size).toEqual({ width: 400, height: 248 });
   });
 
@@ -126,5 +127,21 @@ test.describe('locale and hours_12', () => {
 
   test('a span.offset includes the date even for short spans', async ({ cards }) => {
     expect(await tooltipX(cards, { span: { offset: '-1h' } })).toBe('Jan 15, 2026, 12:00:00 PM');
+  });
+});
+
+test.describe('locale fallback', () => {
+  test("an unknown locale falls back to the browser's locale, not HA's language", async ({ cards }) => {
+    const mount = async (extra: object) => {
+      const [card] = await cards.mount(
+        { type: 'custom:apexcharts-card', graph_span: '2h', series: [{ entity: 'sensor.a' }], ...extra },
+        { hass: HASS },
+      );
+      return card.formatTooltip(0, NOW, 1);
+    };
+    // QUIRK: Intl falls back to the browser locale (en-GB in playwright.config.ts: lowercase "pm"), while the
+    // 12-hour choice still follows HA's language (en). Without `locale` the card uses HA's 'en': "PM".
+    expect((await mount({ locale: 'xx' })).x).toBe('12:00:00 pm');
+    expect((await mount({})).x).toBe('12:00:00 PM');
   });
 });

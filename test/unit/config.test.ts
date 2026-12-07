@@ -578,6 +578,7 @@ describe('yaxis Options', () => {
     expect(c._yAxisConfig).toEqual([
       { min: 0, min_type: minmax_type.FIXED, max: undefined, max_type: minmax_type.AUTO, series_id: [0, 1] },
     ]);
+    // APEX OUTPUT: ApexCharts yaxis option shape; rewrite for the port.
     expect(c._config.apex_config.yaxis).toEqual([
       { min: 0, decimalsInFloat: 1, show: true },
       { min: 0, decimalsInFloat: 1, show: false },
@@ -624,6 +625,7 @@ describe('yaxis Options', () => {
         series_id: [0],
       },
     ]);
+    // APEX OUTPUT: ApexCharts yaxis option shape; rewrite for the port.
     expect(c._config.apex_config.yaxis).toEqual([
       { id: 'hum', max: 100, show: false, decimalsInFloat: 1, tickAmount: 4 },
       { id: 'temp', opposite: true, decimalsInFloat: 0, show: true },
@@ -639,6 +641,7 @@ describe('yaxis Options', () => {
         { entity: 'y', show: { in_chart: false } },
       ],
     });
+    // APEX OUTPUT: ApexCharts yaxis option shape; rewrite for the port.
     expect(c._config.apex_config.yaxis).toHaveLength(1);
     expect(c._yAxisConfig[1].series_id).toBeUndefined();
   });
@@ -650,6 +653,7 @@ describe('yaxis Options', () => {
       apex_config: { chart: { height: 300 }, yaxis: { min: 99 } },
       series: [{ entity: 'a' }],
     });
+    // APEX OUTPUT: ApexCharts yaxis option shape; rewrite for the port.
     expect(c._config.apex_config).toEqual({ chart: { height: 300 }, yaxis: [{ decimalsInFloat: 1, show: true }] });
   });
 

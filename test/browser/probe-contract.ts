@@ -6,6 +6,8 @@
  * Porting to another library = writing a new probe, then making the unchanged tests pass.
  *
  * Values are what the user would see or what was asked of the chart, never library internals.
+ * Some fields are read from what the card asked for rather than from rendered pixels (x range, brush selection,
+ * legend marker visibility, y-axis decimals); probes for other libraries should do the same.
  * Timestamps are epoch ms. Colours are as the card passed them (hex, rgb(), or a CSS var string).
  */
 export interface ChartSnapshot {
@@ -24,7 +26,7 @@ export interface ChartSnapshot {
     xLines: { x: number; label: string | null; color: string | null }[];
     /** Horizontal lines (user annotations). */
     yLines: { y: number; label: string | null; color: string | null }[];
-    /** Point markers with labels, e.g. `extremas`. */
+    /** Point markers with labels, e.g. `extremas`. Label texts are whitespace-collapsed. */
     points: { x: number; y: number | null; label: string | null; seriesIndex: number | null; color: string | null }[];
   };
   legend: {
@@ -33,7 +35,7 @@ export interface ChartSnapshot {
     /** One per series, in series order. `text` is the full visible legend text, whitespace-collapsed. */
     items: { text: string; markerVisible: boolean; active: boolean }[];
   };
-  /** Visible data-label texts in DOM order, whitespace-collapsed. */
+  /** Visible data-label texts, series by series then point by point, whitespace-collapsed. */
   dataLabels: string[];
   brush: BrushSnapshot | null;
 }
@@ -67,6 +69,7 @@ export interface YAxisSnapshot {
   opposite: boolean;
   min: number | null;
   max: number | null;
+  /** Decimals the card asked for. What ticks actually show is formatYAxis(); they can differ (see axes.spec). */
   decimals: number | null;
   /** Series indexes (into ChartSnapshot.series) plotted on this axis. */
   series: number[];

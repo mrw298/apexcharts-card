@@ -252,7 +252,7 @@ test.describe('stacked', () => {
     );
     const snap = await c.snapshot();
     expect(snap.stacked).toBe(false);
-    expect(snap.series.map((s) => s.stackGroup)).not.toContain('g1');
+    expect(snap.series.map((s) => s.stackGroup)).toEqual([null, null]);
   });
 
   test('series without a stack_group report stackGroup null', async ({ cards }) => {

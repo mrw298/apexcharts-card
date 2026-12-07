@@ -175,3 +175,24 @@ for (const kind of ['pie', 'donut'] as const) {
     });
   });
 }
+
+test.describe('experimental.color_threshold on pie, donut and radialBar', () => {
+  for (const kind of ['pie', 'donut', 'radialBar'] as const) {
+    test(`${kind}: slice colour follows the thresholds (strictly above each value)`, async ({ cards }) => {
+      const thresholds = [
+        { value: 0, color: '#0000ff' },
+        { value: 2, color: '#ff0000' },
+      ];
+      const [c] = await cards.mount(
+        card(kind, { experimental: { color_threshold: true } }, [{ color_threshold: thresholds }, {}]),
+        { hass: hass() },
+      );
+      const snap = await c.snapshot();
+      expect(snap.series[0].color).toBe('threshold');
+      expect(snap.series[1].color).not.toBe('threshold');
+      expect(await c.colorFor(0, 1)).toBe('#0000ff');
+      expect(await c.colorFor(0, 2)).toBe('#0000ff');
+      expect(await c.colorFor(0, 3)).toBe('#ff0000');
+    });
+  }
+});

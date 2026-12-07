@@ -105,8 +105,8 @@ test.describe('yaxis', () => {
 
   test('decimals is ignored when every plotted value is an integer', async ({ cards }) => {
     const card = await mountOne(cards, { yaxis: [{ decimals: 3 }] }, [1, 2, 3]);
-    // QUIRK: with integer-only data, whole tick values print with no decimals and fractional ones with
-    // exactly 1, whatever `decimals` says.
+    // LIBRARY DEFAULT: with integer-only data, ApexCharts' default label formatter ignores the requested
+    // decimals: whole tick values print with none and fractional ones with exactly 1.
     expect(await card.formatYAxis(0, 2)).toBe('2');
     expect(await card.formatYAxis(0, 2.71828)).toBe('2.7');
   });

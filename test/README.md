@@ -53,7 +53,13 @@ Time zone is UTC, locale en-GB, and the page clock is fixed (default `NOW` = 202
 5. **One behaviour per test**, independent of other tests and of order. Shared setup goes in a local helper.
 6. **Stable.** Browser files must pass with `--repeat-each=3`. Do not use arbitrary sleeps; use
    `cards.settle()` / `cards.setStates()`.
-7. **ApexCharts-specific options** (`apex_config`, `brush.apex_config`, `yaxis[].apex_config`) are the contract for
+7. **Library defaults.** Some visible behaviour comes from an ApexCharts default rather than an explicit card
+   choice (e.g. no legend for a single series, automatic chart height). Users see it, so it is asserted, but it
+   is marked `// LIBRARY DEFAULT:` so the port knows to reproduce it deliberately rather than by accident.
+8. **ApexCharts option output in unit tests.** A few unit tests check the options object the card builds for
+   ApexCharts (`_config.apex_config.yaxis`). They are marked `// APEX OUTPUT:` and are expected to be
+   rewritten for the port; everything else in `test/unit` should pass unchanged.
+9. **ApexCharts-specific options** (`apex_config`, `brush.apex_config`, `yaxis[].apex_config`) are the contract for
    a future `apex_config` shim. Tag those tests with `@shim` in the title so they can be run or skipped as a group:
    `npx playwright test --grep @shim`.
 

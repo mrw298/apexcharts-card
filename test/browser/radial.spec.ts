@@ -74,11 +74,13 @@ test.describe('chart_type: radialBar', () => {
     const [c] = await cards.mount(card(), { hass: hass() });
     const snap = await c.snapshot();
     expect(snap.series.map((s) => s.dataLabelsEnabled)).toEqual([true, true]);
-    // With several bars nothing is labelled until a bar is hovered.
+    // LIBRARY DEFAULT: with several bars nothing is labelled until a bar is hovered (the card only supplies
+    // the value formatter; name/total label visibility are ApexCharts defaults).
     expect(snap.dataLabels).toEqual([]);
   });
 
   test('a single bar is labelled with its name and percentage', async ({ cards }) => {
+    // LIBRARY DEFAULT: the name label is an ApexCharts default; the '37.5%' text is the card's formatter.
     const [c] = await cards.mount(card([{ min: 10, max: 50 }]), { hass: hass() });
     expect((await c.snapshot()).dataLabels).toEqual(['a', '37.5%']);
   });
