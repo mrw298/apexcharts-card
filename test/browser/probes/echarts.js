@@ -58,6 +58,16 @@
     return c.colorStops.map((st) => ({ offset: Math.round(st.offset * 1000) / 10, color: st.color, opacity: st.opacity ?? 1 }));
   }
 
+  /** Texts of the radialBar centre labels (graphic group 'radial-labels'). */
+  function graphicTexts(option) {
+    // getOption() flattens a group's children into `elements`, each pointing back with parentId.
+    return (option.graphic || [])
+      .flatMap((g) => g.elements || [g])
+      .filter((e) => e.parentId === 'radial-labels')
+      .map((e) => unrich(e.style && e.style.text))
+      .filter((t) => t !== '');
+  }
+
   function formattedLabels(ec, option) {
     const out = [];
     const model = ec.getModel();
@@ -73,7 +83,7 @@
         if (t !== undefined && t !== null && norm(unrich(t)) !== '') out.push(unrich(t));
       }
     });
-    return out;
+    return out.concat(graphicTexts(option));
   }
 
   function markers(option) {
@@ -129,7 +139,28 @@
       };
 
       let series;
-      if (polar) {
+      if (type === 'radialBar') {
+        // One polar bar series per ring. Labels: the single-bar centre texts, or with several bars the hovered
+        // bar's name and value (a tooltip pinned to the centre).
+        const tip = (option.tooltip || [])[0];
+        const labelled = graphicTexts(option).length > 0 || !!(tip && tip.show);
+        series = userSeries(option).map((s, i) => ({
+          name: s.name,
+          type,
+          data: [[i, num(s.data[0].value[1])]],
+          color: colorAt(i),
+          visible: selected[s.name] !== false,
+          yAxis: null,
+          curve: arr(cfg.stroke && cfg.stroke.curve, i) ?? null,
+          strokeWidth: num(arr(cfg.stroke && cfg.stroke.width, i)),
+          dash: arr(cfg.stroke && cfg.stroke.dashArray, i) ?? null,
+          opacity: num(arr(cfg.fill && cfg.fill.opacity, i)),
+          fill: 'solid',
+          gradientStops: null,
+          stackGroup: null,
+          dataLabelsEnabled: labelled,
+        }));
+      } else if (polar) {
         const s = userSeries(option)[0] || { data: [] };
         series = (s.data || []).map((d, i) => ({
           name: d.name,
@@ -139,7 +170,7 @@
           visible: selected[d.name] !== false,
           yAxis: null,
           curve: arr(cfg.stroke && cfg.stroke.curve, i) ?? null,
-          strokeWidth: num(arr(cfg.stroke && cfg.stroke.width, i)),
+          strokeWidth: num(d.itemStyle && d.itemStyle.borderWidth) ?? num(arr(cfg.stroke && cfg.stroke.width, i)),
           dash: arr(cfg.stroke && cfg.stroke.dashArray, i) ?? null,
           opacity: num(arr(cfg.fill && cfg.fill.opacity, i)),
           fill: 'solid',

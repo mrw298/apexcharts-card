@@ -63,6 +63,8 @@ export function applyTooltip(a: EChart, option: any): void {
     option.tooltip = { show: false };
     return;
   }
+  // radialBar has no ApexCharts tooltip; polar.ts pins the hovered bar's name and value to the centre instead.
+  if (cfg.chart?.type === 'radialBar') return;
   const polar = isPolar(cfg.chart?.type);
   option.tooltip = {
     trigger: polar ? 'item' : 'axis',
