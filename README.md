@@ -55,6 +55,7 @@ However, some things might be broken :grin:
     - [Min/Max Format](#minmax-format)
     - [Examples](#examples)
   - [Apex Charts Options Example](#apex-charts-options-example)
+  - [Chart engine](#chart-engine)
   - [Sections Views](#sections-views)
   - [Layouts](#layouts)
   - [Configuration Templates](#configuration-templates)
@@ -138,6 +139,7 @@ The card strictly validates all the options available (but not for the `apex_con
 | Name | Type | Default | Since | Description |
 | ---- | :--: | :-----: | :---: | ----------- |
 | :white_check_mark: `type` | string | | v1.0.0 | `custom:apexcharts-card` |
+| `engine` | string | `apexcharts` | unreleased | Charting library that draws the card: `apexcharts` or `echarts` (Apache ECharts). See [Chart engine](#chart-engine) |
 | :white_check_mark: `series` | array | | v1.0.0 | See [series](#series-options) |
 | `section_mode` | boolean | `false` | v2.2.0 | Set to `true` when the card is used in a section view (sets CSS height to `100%`). See [Sections Views](#sections-views) |
 | `config_templates` | array | | v1.6.0 | Define a configuration once and reuse it multiple times. See [config_templates](#configuration-templates) |
@@ -641,6 +643,19 @@ apex_config:
           return "42";
         }
 ```
+
+### Chart engine
+
+By default the card is drawn by ApexCharts (pinned to 4.7.0, its last MIT-licensed release). Set `engine: echarts` on a card to draw the same configuration with [Apache ECharts](https://echarts.apache.org/) (Apache-2.0 licence) instead. Nothing else in the configuration changes, so you can put two copies of a card side by side, one per engine, and compare.
+
+```yaml
+type: custom:apexcharts-card
+engine: echarts
+series:
+  - entity: sensor.temperature
+```
+
+With `engine: echarts`, `apex_config` is still read, as ApexCharts options, and translated to ECharts for the options the card itself uses: series types, curves, stroke and fill, colours and colour thresholds, axes and their formatters, annotations, legend, tooltip, data labels, the brush, pie, donut and radialBar. ApexCharts options with no ECharts counterpart are ignored. Not translated yet: range annotations (`x2`/`y2`), annotation and chart `events`, pie `expandOnClick` and the radialBar `total` label. If a chart relies on one of those, keep it on `engine: apexcharts`.
 
 ### Sections Views
 

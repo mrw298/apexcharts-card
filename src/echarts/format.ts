@@ -88,13 +88,3 @@ export function rich(v: any): string {
 export function esc(s: string): string {
   return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
 }
-
-/** ApexCharts datetimeFormatter levels → ECharts time-axis label templates. */
-export function apexToEChartsTimeTemplate(format: string): string {
-  const map: Record<string, string> = {
-    yyyy: '{yyyy}', yy: '{yy}', MMMM: '{MMMM}', MMM: '{MMM}', MM: '{MM}', M: '{M}',
-    dddd: '{eeee}', ddd: '{ee}', dd: '{dd}', d: '{d}', HH: '{HH}', H: '{H}', hh: '{hh}', h: '{h}',
-    mm: '{mm}', m: '{m}', ss: '{ss}', s: '{s}', fff: '{SSS}', TT: '{A}', tt: '{a}',
-  };
-  return format.replace(/yyyy|yy|MMMM|MMM|MM|M|dddd|ddd|dd|d|HH|H|hh|h|mm|m|ss|s|fff|TT|tt/g, (k) => map[k]);
-}

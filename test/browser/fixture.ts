@@ -6,7 +6,9 @@
  *
  * Env:
  *   CARD_BUNDLE  path to the built card (default dist/apexcharts-card.js; build with `npm run rollup`)
- *   CHART_PROBE  probe name in test/browser/probes (default apexcharts)
+ *   CARD_ENGINE  'apexcharts' or 'echarts': adds `engine` to every mounted config that does not set one
+ *                (default: none, so the card's own default engine, ApexCharts, is tested)
+ *   CHART_PROBE  probe name in test/browser/probes (default CARD_ENGINE, else apexcharts)
  */
 import { test as base, expect, Page } from '@playwright/test';
 import * as fs from 'fs';
@@ -25,7 +27,8 @@ export const NOW = Date.parse('2026-01-15T12:00:00Z');
 
 const ROOT = path.resolve(__dirname, '../..');
 const BUNDLE = path.resolve(ROOT, process.env.CARD_BUNDLE || 'dist/apexcharts-card.js');
-const PROBE = path.resolve(__dirname, 'probes', `${process.env.CHART_PROBE || 'apexcharts'}.js`);
+const ENGINE = process.env.CARD_ENGINE;
+const PROBE = path.resolve(__dirname, 'probes', `${process.env.CHART_PROBE || ENGINE || 'apexcharts'}.js`);
 const FAKE_HASS = path.resolve(__dirname, 'page/fake-hass.js');
 const ORIGIN = 'http://card.test';
 
@@ -88,7 +91,7 @@ export class CardHarness {
    * setConfig errors do not throw here: read them with `handle.configError()`.
    */
   async mount(configs: object | object[], opts: MountOptions): Promise<CardHandle[]> {
-    const list = Array.isArray(configs) ? configs : [configs];
+    const list = (Array.isArray(configs) ? configs : [configs]).map((c) => (ENGINE ? { engine: ENGINE, ...c } : c));
     const page = this.page;
     await page.clock.setFixedTime(opts.now ?? NOW);
     await page.route(`${ORIGIN}/**`, async (route) => {

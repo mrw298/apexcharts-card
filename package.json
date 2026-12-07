@@ -11,7 +11,7 @@
     "watch": "npm run build:types-check && rollup -c --watch",
     "postversion": "npm run build",
     "test:unit": "vitest run",
-    "test:browser": "npm run rollup && playwright test",
+    "test:browser": "npm run rollup && playwright test && CARD_ENGINE=echarts playwright test",
     "test": "npm run test:unit && npm run test:browser"
   },
   "repository": {

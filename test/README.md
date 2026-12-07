@@ -1,8 +1,8 @@
 # Characterisation tests
 
-These tests pin down what apexcharts-card does **today** (on ApexCharts 4.7.0), so that a port to another
-charting library (planned: Apache ECharts) can be proven to behave the same. They are characterisation
-tests: they record current behaviour, including oddities, rather than what the behaviour ought to be.
+These tests pin down what apexcharts-card does on ApexCharts 4.7.0, and prove that the Apache ECharts engine
+(`engine: echarts`, `src/echarts/`) behaves the same. They are characterisation tests: they record the
+ApexCharts behaviour, including oddities, rather than what the behaviour ought to be.
 
 ## Two layers
 
@@ -14,13 +14,8 @@ tests: they record current behaviour, including oddities, rather than what the b
 ### The probe: why the browser tests are library-neutral
 
 Browser tests never touch ApexCharts. They read a neutral `ChartSnapshot` (defined in
-`test/browser/probe-contract.ts`) produced by a **probe**: `test/browser/probes/apexcharts.js` today.
-To prove a port, write `test/browser/probes/echarts.js` producing the same shape, build the ported card,
-and run the unchanged tests:
-
-```bash
-CHART_PROBE=echarts npm run test:browser
-```
+`test/browser/probe-contract.ts`) produced by a **probe**, one per engine: `test/browser/probes/apexcharts.js`
+and `test/browser/probes/echarts.js`. The same unchanged tests run once per engine (`CARD_ENGINE`, see Running).
 
 The card's own header (title, states, last updated, warnings) is plain card DOM and is read by the
 fixture directly, not by the probe.
@@ -29,7 +24,8 @@ fixture directly, not by the probe.
 
 ```bash
 npm run test:unit          # Vitest
-npm run test:browser       # builds dist/ with Rollup, then Playwright
+npm run test:browser       # builds dist/ with Rollup, then Playwright on both engines
+CARD_ENGINE=echarts npx playwright test   # one engine: adds `engine: echarts` to every card, uses probes/echarts.js
 npm test                   # both
 npx playwright test test/browser/axes.spec.ts --repeat-each=3   # one file, check stability
 ```

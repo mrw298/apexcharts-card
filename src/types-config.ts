@@ -1,5 +1,6 @@
 export interface ChartCardExternalConfig {
   type: 'custom:apexcharts-card';
+  engine?: 'apexcharts' | 'echarts';
   config_templates?: string[] | string;
   color_list?: string[];
   section_mode?: boolean;

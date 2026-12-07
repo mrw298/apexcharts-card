@@ -13,7 +13,7 @@ import {
 import { ChartCardConfig } from './types';
 import { computeName, computeUom, is12Hour, mergeDeep, myFormatNumber, prettyPrintTime } from './utils';
 import { layoutMinimal } from './layouts/minimal';
-import { isKnownLocale } from './locales';
+import { getDefaultLocale, getLocales, isKnownLocale } from './locales';
 import GraphEntry from './graphEntry';
 
 export function getLayoutConfig(
@@ -24,6 +24,8 @@ export function getLayoutConfig(
   const def = {
     chart: {
       height: config.section_mode ? '100%' : undefined,
+      // ApexCharts engine: month and day names; the ECharts engine uses Intl with defaultLocale.
+      locales: [getLocales()[getChartLocale(config, hass)] || getDefaultLocale()],
       defaultLocale: getChartLocale(config, hass),
       type: config.chart_type || DEFAULT_SERIE_TYPE,
       stacked: config?.stacked,
@@ -107,6 +109,8 @@ export function getBrushLayoutConfig(
 ): unknown {
   const def = {
     chart: {
+      // ApexCharts engine: month and day names; the ECharts engine uses Intl with defaultLocale.
+      locales: [getLocales()[getChartLocale(config, hass)] || getDefaultLocale()],
       defaultLocale: getChartLocale(config, hass),
       type: config.chart_type || DEFAULT_SERIE_TYPE,
       stacked: config?.stacked,

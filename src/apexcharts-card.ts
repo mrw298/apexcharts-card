@@ -41,6 +41,7 @@ import {
   isUsingServerTimezone,
   computeTimezoneDiffWithLocal,
 } from './utils';
+import ApexCharts from 'apexcharts';
 import { EChart } from './echarts/chart';
 import { Ripple } from '@material/mwc-ripple';
 import { stylesApex } from './styles';
@@ -94,6 +95,10 @@ console.info(
   'color: white; font-weight: bold; background: dimgray',
 );
 
+// ApexCharts' brush finds its target chart through the global.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+(globalThis as any).ApexCharts = ApexCharts;
+
 localForage.config({
   name: 'apexchart-card',
   version: 1.0,
@@ -122,9 +127,9 @@ localForage
 class ChartsCard extends LitElement {
   private _hass?: HomeAssistant;
 
-  private _apexChart?: EChart;
+  private _apexChart?: ApexCharts | EChart;
 
-  private _apexBrush?: EChart;
+  private _apexBrush?: ApexCharts | EChart;
 
   private _loaded = false;
 
@@ -596,7 +601,7 @@ class ChartsCard extends LitElement {
           ${this._config.header?.show && (this._config.header.show_states || !this._config.header.standard_format)
             ? this._renderHeader()
             : html``}
-          <div id="graph-wrapper">
+          <div id="graph-wrapper" class=${this._config.engine === 'echarts' ? 'echarts' : ''}>
             <div id="graph"></div>
             ${this._config.series_in_brush.length ? html`<div id="brush"></div>` : ``}
           </div>
@@ -793,11 +798,13 @@ class ChartsCard extends LitElement {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (layout as any).chart.id = Math.random().toString(36).substring(7);
       }
-      this._apexChart = new EChart(graph as HTMLElement, layout);
+      // engine: echarts draws the same ApexCharts options with Apache ECharts (src/echarts).
+      const Engine = this._config.engine === 'echarts' ? EChart : ApexCharts;
+      this._apexChart = new Engine(graph as HTMLElement, layout);
       const promises: Promise<void>[] = [];
       promises.push(this._apexChart.render());
       if (this._config.series_in_brush.length && brush) {
-        this._apexBrush = new EChart(
+        this._apexBrush = new Engine(
           brush as HTMLElement,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           getBrushLayoutConfig(this._config, this._hass, (layout as any).chart.id),
@@ -977,11 +984,11 @@ class ChartsCard extends LitElement {
         this._apexBrush &&
         this._brushInit &&
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        this._apexChart.w.globals.maxX === this._apexBrush.w.globals.maxX;
+        (this._apexChart as any).w?.globals?.maxX === (this._apexBrush as any).w?.globals?.maxX;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const currentMin = this._apexChart.w.globals.minX as number;
+      const currentMin = (this._apexChart as any).w?.globals?.minX;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const currentMax = this._apexChart.w.globals.maxX as number;
+      const currentMax = (this._apexChart as any).w?.globals?.maxX;
       this._headerState = [...this._headerState];
       const chartUpdates: Promise<void>[] = [];
       const isTimeseries = TIMESERIES_TYPES.includes(this._config.chart_type);

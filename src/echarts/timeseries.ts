@@ -2,7 +2,7 @@
 import type { EChart } from './chart';
 import { perSeries, num, opts, seriesKey } from './util';
 import { echarts } from './lib';
-import { apexDefaultY, apexToEChartsTimeTemplate } from './format';
+import { apexDate, apexDefaultY } from './format';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -84,6 +84,57 @@ export function gradientFill(a: EChart, i: number, color: any): any {
 /** The y axes ApexCharts would draw: one per entry of `yaxis` (an object means one shared axis). */
 export const yAxesOf = (cfg: any): any[] => (Array.isArray(cfg.yaxis) ? cfg.yaxis : [cfg.yaxis || {}]);
 
+/** ApexCharts' default xaxis.labels.datetimeFormatter. */
+const APEX_TIME_FORMATS: Record<string, string> = {
+  year: 'yyyy',
+  month: "MMM 'yy",
+  day: 'dd MMM',
+  hour: 'HH:mm',
+  minute: 'HH:mm:ss',
+  second: 'HH:mm:ss',
+};
+
+/** The coarsest unit a tick falls exactly on, as both libraries decide which label format to use. */
+function tickUnit(t: number, utc: boolean): string {
+  const d = new Date(t);
+  const [mo, day, h, m, s, ms] = utc
+    ? [d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds()]
+    : [d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds()];
+  if (ms || s) return 'second';
+  if (m) return 'minute';
+  if (h) return 'hour';
+  if (day !== 1) return 'day';
+  return mo ? 'month' : 'year';
+}
+
+/**
+ * ApexCharts fits each y axis to the points inside the x window (it matters when the brush zooms in); ECharts
+ * scales to all the data. The y range of what the window shows, counting segments that cross its edges,
+ * rounded out to a tidy step. Undefined when there is nothing to fit or the chart is stacked.
+ */
+function windowRange(series: any[], xMin: number, xMax: number): [number, number] | undefined {
+  let lo = Infinity;
+  let hi = -Infinity;
+  const take = (p: any) => {
+    const y = p?.[1];
+    if (typeof y === 'number' && Number.isFinite(y)) [lo, hi] = [Math.min(lo, y), Math.max(hi, y)];
+  };
+  series.forEach((s) => {
+    const d: any[] = s.data || [];
+    d.forEach((p, i) => {
+      if (p[0] >= xMin && p[0] <= xMax) take(p);
+      else if (p[0] < xMin && d[i + 1]?.[0] >= xMin) take(p);
+      else if (p[0] > xMax && d[i - 1]?.[0] <= xMax) take(p);
+    });
+  });
+  if (lo === Infinity) return undefined;
+  if (lo === hi) [lo, hi] = [lo - 1, hi + 1];
+  const raw = (hi - lo) / 5;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((m) => m >= raw) as number;
+  return [Math.floor(lo / step) * step, Math.ceil(hi / step) * step];
+}
+
 export function timeseriesOption(a: EChart): any {
   const cfg = a.w.config;
   const g = a.w.globals;
@@ -135,6 +186,15 @@ export function timeseriesOption(a: EChart): any {
     };
   });
 
+  const xMin = num(cfg.xaxis?.min);
+  const xMax = num(cfg.xaxis?.max);
+  /** Axis k's window range as a function, so the option still reads as "auto" (ECharts calls it). */
+  const fitted = (k: number, end: 0 | 1) => {
+    if (cfg.chart?.stacked || xMin === undefined || xMax === undefined) return undefined;
+    const onAxis = series.filter((s: any, i: number) => s.yAxisIndex === k && !g.collapsedSeriesIndices.includes(i));
+    const r = windowRange(onAxis, xMin, xMax);
+    return r ? () => r[end] : undefined;
+  };
   return {
     animation: false,
     textStyle: { color: fg },
@@ -144,17 +204,18 @@ export function timeseriesOption(a: EChart): any {
       min: num(cfg.xaxis?.min),
       max: num(cfg.xaxis?.max),
       show: cfg.xaxis?.labels?.show !== false || cfg.xaxis?.axisBorder?.show !== false,
+      // About one label per 110 px, as ApexCharts spaces them; ECharts then picks round intervals.
+      splitNumber: Math.max(2, Math.floor(a.el.getBoundingClientRect().width / 110)),
       axisLabel: {
         show: cfg.xaxis?.labels?.show !== false,
         color: fg,
         hideOverlap: true,
-        formatter: {
-          year: apexToEChartsTimeTemplate(fmt.year || 'yyyy'),
-          month: apexToEChartsTimeTemplate(fmt.month || "MMM 'yy"),
-          day: apexToEChartsTimeTemplate(fmt.day || 'dd MMM'),
-          hour: apexToEChartsTimeTemplate(fmt.hour || 'HH:mm'),
-          minute: apexToEChartsTimeTemplate(fmt.minute || 'HH:mm:ss'),
-          second: apexToEChartsTimeTemplate(fmt.minute || 'HH:mm:ss'),
+        // As ApexCharts: xaxis.labels.format if set, else the datetimeFormatter of the tick's own unit,
+        // with month and day names from the chart locale.
+        formatter: (t: number) => {
+          const utc = cfg.xaxis?.labels?.datetimeUTC !== false;
+          const f = cfg.xaxis?.labels?.format ?? fmt[tickUnit(t, utc)] ?? APEX_TIME_FORMATS[tickUnit(t, utc)];
+          return apexDate(t, f, cfg.chart?.defaultLocale || 'en', utc);
         },
       },
       axisTick: { show: cfg.xaxis?.axisTicks?.show !== false },
@@ -166,8 +227,8 @@ export function timeseriesOption(a: EChart): any {
       show: y.show !== false && cfg.yaxis?.show !== false,
       position: y.opposite ? 'right' : 'left',
       scale: true,
-      min: typeof y.min === 'function' ? (e: any) => y.min(e.min) : num(y.min),
-      max: typeof y.max === 'function' ? (e: any) => y.max(e.max) : num(y.max),
+      min: typeof y.min === 'function' ? (e: any) => y.min(e.min) : num(y.min) ?? fitted(k, 0),
+      max: typeof y.max === 'function' ? (e: any) => y.max(e.max) : num(y.max) ?? fitted(k, 1),
       axisLabel: {
         color: fg,
         formatter: (v: number) =>
