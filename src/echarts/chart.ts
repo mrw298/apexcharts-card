@@ -7,6 +7,7 @@ import { echarts, ECharts } from './lib';
 import { toECharts } from './translate';
 import { isPolar } from './util';
 import { formatTooltipX, formatTooltipY } from './legend';
+import { linkBrush, onBrush, registerChart } from './brush';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -64,8 +65,13 @@ export class EChart {
       );
       this.w.globals.collapsedSeriesIndices = this._collapsed();
     });
+    this.chart.on('brush', (e: any) => onBrush(this, e));
+    this.chart.on('brushEnd', (e: any) => onBrush(this, e));
+    registerChart(this, true);
     this._ro = new ResizeObserver(() => this._resize());
     this._ro.observe(this.el);
+    // As ApexCharts: a '%' height follows the parent, so watch it too.
+    if (this.el.parentElement) this._ro.observe(this.el.parentElement);
     this._draw();
   }
 
@@ -103,6 +109,7 @@ export class EChart {
   }
 
   destroy(): void {
+    registerChart(this, false);
     this._ro?.disconnect();
     this.chart?.dispose();
     this.chart = undefined;
@@ -155,7 +162,10 @@ export class EChart {
     return this.w.globals.seriesNames.flatMap((n, i) => (this.hidden.has(n) ? [i] : []));
   }
 
-  /** ApexCharts sizing: no height → width / 1.61; 'NN%' → share of the parent, less parentHeightOffset. */
+  /**
+   * ApexCharts sizing: no height → width / 1.61; 'NN%' → share of the parent's height. ApexCharts only adds
+   * parentHeightOffset below fixed-height charts (as a min-height on its wrapper), never to '%' heights.
+   */
   private _computeHeight(): number {
     const h = this.w.config.chart?.height;
     const width = this.el.getBoundingClientRect().width;
@@ -163,7 +173,7 @@ export class EChart {
     if (typeof h === 'number') return h;
     if (String(h).trim().endsWith('%')) {
       const parent = this.el.parentElement?.getBoundingClientRect().height || 0;
-      return Math.max(0, Math.round((parent * parseFloat(h)) / 100 - (this.w.config.chart?.parentHeightOffset ?? 15)));
+      return Math.max(0, Math.round((parent * parseFloat(h)) / 100));
     }
     return parseFloat(h) || Math.round(width / 1.61);
   }
@@ -184,5 +194,6 @@ export class EChart {
     this.w.globals.collapsedSeriesIndices = this._collapsed();
     this._resize();
     this.chart.setOption(toECharts(this), { notMerge: true });
+    linkBrush(this);
   }
 }
