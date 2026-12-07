@@ -1,37 +1,31 @@
-> [!CAUTION]
-> ## ⚠️ This project is archived and no longer maintained
->
-> ApexCharts.js, the charting library this card is built on, changed its licence. [The ApexCharts licence](https://apexcharts.com/license/) now requires a paid **OEM / Redistribution licence** to ship ApexCharts inside a product that is distributed to others, or inside a tool where users build and configure their own charts. That is exactly what this card does.
->
-> This is a free, community-driven project and buying an OEM licence for it isn't an option, so the repository has been archived. Existing releases stay available, but there will be no new features, bug fixes or support.
+# ApexCharts Card <!-- omit in toc -->
 
-[![License](https://img.shields.io/github/license/RomRider/apexcharts-card.svg)](LICENSE)
-[![HACS Supported](https://img.shields.io/badge/HACS-Supported-green.svg)](https://github.com/custom-components/hacs)
-![Downloads](https://img.shields.io/github/downloads/RomRider/apexcharts-card/total)
-![GitHub Activity](https://img.shields.io/github/commit-activity/y/RomRider/apexcharts-card.svg?label=commits)
-[![Stable](https://img.shields.io/github/release/RomRider/apexcharts-card.svg)](https://github.com/RomRider/apexcharts-card/releases/latest)
-[![Beta](https://img.shields.io/github/package-json/v/RomRider/apexcharts-card/dev?label=release%40dev)](https://github.com/RomRider/apexcharts-card/releases)
+A community fork of [RomRider/apexcharts-card](https://github.com/RomRider/apexcharts-card), the highly customisable graph card for [Home Assistant](https://www.home-assistant.io)'s Lovelace UI.
+
+[![Licence](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 [![Community Forum](https://img.shields.io/badge/community-forum-brightgreen.svg)](https://community.home-assistant.io/t/apexcharts-card-a-highly-customizable-graph-card/272877)
 
-# ApexCharts Card by [@RomRider](https://github.com/RomRider) <!-- omit in toc -->
+![Header](docs/Header.png)
 
-![Header](https://github.com/RomRider/apexcharts-card/raw/master/docs/Header.png)
+## About this fork <!-- omit in toc -->
 
-This is a highly customizable graph card for [Home-Assistant](https://www.home-assistant.io)'s Lovelace UI.<br/>
+**Credit where it is due.** This card was created and maintained by Jérôme Wiedemann ([@RomRider](https://github.com/RomRider)) from 2020 until it was archived on 2026-12-04. The card's features, its configuration and almost all of the documentation below are that work, and the card keeps its original MIT licence. It was itself inspired by the great [`mini-graph-card`](https://github.com/kalkih/mini-graph-card) by [@kalkih](https://github.com/kalkih).
 
-It is based on [ApexCharts.js](https://apexcharts.com) and offers most of the features of the library.
+**Why upstream was archived.** ApexCharts.js, the charting library the card was built on, changed its licence: [the ApexCharts licence](https://apexcharts.com/license/) now requires a paid OEM / Redistribution licence to ship it inside a product distributed to others, or inside a tool where users build their own charts. A free community project can't buy one, so upstream stopped.
 
-It is also inspired by the great [`mini-graph-card`](https://github.com/kalkih/mini-graph-card) by [@kalkih](https://github.com/kalkih)
+**What this fork changes.**
 
+- **ApexCharts is pinned to 4.7.0**, its last release under the MIT licence, so the card as it was can still be shipped.
+- **An optional Apache ECharts engine.** Add `engine: echarts` to a card and the same configuration, `apex_config` included, is drawn with [Apache ECharts](https://echarts.apache.org/) (Apache-2.0 licence) instead. ApexCharts stays the default, so existing dashboards don't change, and you can move one card at a time. See [Chart engine](#chart-engine) for what isn't translated yet.
+- **A characterisation test suite**: over 300 browser tests that pin down what the card draws, run once against each engine, plus unit tests. See [test/README.md](test/README.md).
+- **[CHARTING-ASSESSMENT.md](CHARTING-ASSESSMENT.md)** sets out the licence question, the libraries considered and the state of the ECharts port.
 
-However, some things might be broken :grin:
+**Status.** Both engines pass the same tests, but the ECharts engine hasn't yet had wide use in real Home Assistant installs, and this fork has no releases yet. Please report problems on [this fork](https://github.com/mrw298/apexcharts-card), not upstream, which is archived.
 
 ## Table of Content <!-- omit in toc -->
 
 - [Installation](#installation)
-  - [HACS (recommended)](#hacs-recommended)
-  - [Manual install](#manual-install)
-  - [CLI install](#cli-install)
+  - [Build from source](#build-from-source)
   - [Add resource reference](#add-resource-reference)
 - [Data processing steps](#data-processing-steps)
 - [Using the card](#using-the-card)
@@ -79,28 +73,18 @@ However, some things might be broken :grin:
 
 ## Installation
 
-### HACS (recommended)
+### Build from source
 
-This card is available in [HACS](https://hacs.xyz/) (Home Assistant Community Store).
-<small>_HACS is a third-party community store and is not included in Home Assistant out of the box._</small>
+This fork isn't in [HACS](https://hacs.xyz/) and has no releases yet; the HACS entry and the [upstream releases](https://github.com/RomRider/apexcharts-card/releases) install the archived original, which has no ECharts engine. Until there is a release, build the card yourself (needs [Node.js](https://nodejs.org/)):
 
-### Manual install
-
-1. Download and copy `apexcharts-card.js` from the [latest release](https://github.com/RomRider/apexcharts-card/releases/latest) into your `config/www` directory.
-
-2. Add the resource reference as described below.
-
-### CLI install
-
-1. Move into your `config/www` directory.
-
-2. Grab `apexcharts-card.js`:
-
-```
-$ wget https://github.com/RomRider/apexcharts-card/releases/download/v2.2.4/apexcharts-card.js
+```bash
+git clone https://github.com/mrw298/apexcharts-card.git
+cd apexcharts-card
+npm ci
+npm run build
 ```
 
-3. Add the resource reference as described below.
+Copy `dist/apexcharts-card.js` into your `config/www` directory, then add the resource reference as described below.
 
 ### Add resource reference
 
