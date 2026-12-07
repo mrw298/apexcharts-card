@@ -1,0 +1,257 @@
+// Apache ECharts implementation of the probe contract in test/browser/probe-contract.ts.
+// Reads what ECharts was given (chart.getOption()) and what it renders. Values the contract says come from
+// "what was asked" (colours as passed, requested decimals, brush selection) are read from the card's adapter
+// (card._apexChart, an EChart holding the ApexCharts-shaped options). Plain JS, injected into the page.
+(() => {
+  const norm = (t) => String(t).replace(/\s+/g, ' ').trim();
+  const arr = (v, i) => (Array.isArray(v) ? v[i] : v);
+  const num = (v) => (typeof v === 'number' && !Number.isNaN(v) ? v : null);
+  const POLAR = ['pie', 'donut', 'radialBar'];
+  /** ECharts rich text ({b|text}) and formatter output → visible text. */
+  const unrich = (s) => norm(String(s ?? '').replace(/\{[a-zA-Z0-9_]+\|/g, '').replace(/\}/g, ''));
+  const adapterOf = (card) => card._apexChart;
+  const userSeries = (option) => (option.series || []).filter((s) => !String(s.id ?? '').startsWith('__'));
+
+  function boxOf(card, sel) {
+    const el = card.shadowRoot.querySelector(sel);
+    const r = el ? el.getBoundingClientRect() : { width: 0, height: 0 };
+    return { width: Math.round(r.width), height: Math.round(r.height) };
+  }
+
+  function yaxes(card, a, option) {
+    if (POLAR.includes(a.w.config.chart.type)) return [];
+    const asked = Array.isArray(a.w.config.yaxis) ? a.w.config.yaxis : [a.w.config.yaxis || {}];
+    const drawn = option.yAxis || [];
+    const one = (k, id, series) => ({
+      id,
+      show: (drawn[k] || {}).show !== false,
+      opposite: (drawn[k] || {}).position === 'right',
+      min: num((drawn[k] || {}).min),
+      max: num((drawn[k] || {}).max),
+      decimals: num((asked[k] || {}).decimalsInFloat),
+      series,
+    });
+    const groups = card._yAxisConfig;
+    if (groups && groups.length) return groups.map((g) => one((g.series_id || [])[0] ?? 0, g.id ?? null, [...(g.series_id || [])]));
+    return drawn.map((_, k) => one(k, null, drawn.length === 1 ? userSeries(option).map((_s, i) => i) : [k]));
+  }
+
+  function seriesType(s) {
+    if (s.type === 'bar') return 'column';
+    if (s.type === 'scatter') return 'scatter';
+    return s.areaStyle ? 'area' : 'line';
+  }
+
+  function curveOf(s, askedCurve) {
+    if (s.type !== 'line') return askedCurve ?? null;
+    if (s.step) return 'stepline';
+    if (s.smooth && s.smoothMonotone) return 'monotoneCubic';
+    if (s.smooth) return 'smooth';
+    return 'straight';
+  }
+
+  function gradientOf(s) {
+    const c = [s.areaStyle && s.areaStyle.color, s.lineStyle && s.lineStyle.color, s.itemStyle && s.itemStyle.color].find(
+      (x) => x && typeof x === 'object' && Array.isArray(x.colorStops),
+    );
+    if (!c) return null;
+    return c.colorStops.map((st) => ({ offset: Math.round(st.offset * 1000) / 10, color: st.color, opacity: st.opacity ?? 1 }));
+  }
+
+  function formattedLabels(ec, option) {
+    const out = [];
+    const model = ec.getModel();
+    (option.series || []).forEach((s, i) => {
+      if (String(s.id ?? '').startsWith('__')) return;
+      const sm = model.getSeriesByIndex(i);
+      if (!sm) return;
+      const data = sm.getData();
+      for (let d = 0; d < data.count(); d++) {
+        const item = data.getItemModel(d);
+        if (!item.get(['label', 'show'])) continue;
+        const t = sm.getFormattedLabel(d, 'normal');
+        if (t !== undefined && t !== null && norm(unrich(t)) !== '') out.push(unrich(t));
+      }
+    });
+    return out;
+  }
+
+  function markers(option) {
+    const xLines = [];
+    const yLines = [];
+    const points = [];
+    (option.series || []).forEach((s, i) => {
+      ((s.markLine && s.markLine.data) || []).forEach((d) => {
+        const label = d.label && d.label.formatter != null ? norm(d.label.formatter) : null;
+        const color = (d.lineStyle && d.lineStyle.color) ?? null;
+        if (d.xAxis !== undefined) xLines.push({ x: d.xAxis, label, color });
+        else if (d.yAxis !== undefined) yLines.push({ y: d.yAxis, label, color });
+      });
+      ((s.markPoint && s.markPoint.data) || []).forEach((d) => {
+        points.push({
+          x: d.coord[0],
+          y: d.coord[1] ?? null,
+          label: d.label && d.label.formatter != null ? norm(d.label.formatter) : null,
+          seriesIndex: d.seriesIndex ?? (String(s.id ?? '').startsWith('__') ? null : i),
+          color: (d.itemStyle && (d.itemStyle.borderColor ?? d.itemStyle.color)) ?? null,
+        });
+      });
+    });
+    return { xLines, yLines, points };
+  }
+
+  window.__chartProbe = {
+    name: 'echarts',
+
+    isReady(card) {
+      const a = adapterOf(card);
+      return !!a && !!a.chart && card._dataLoaded === true && card._updating === false;
+    },
+
+    snapshot(card) {
+      const a = adapterOf(card);
+      const ec = a.chart;
+      const option = ec.getOption();
+      const cfg = a.w.config;
+      const type = cfg.chart.type || 'line';
+      const polar = POLAR.includes(type);
+      const ax = yaxes(card, a, option);
+      const axisOf = (i) => {
+        const k = ax.findIndex((x) => x.series.includes(i));
+        return k < 0 ? null : k;
+      };
+      const legend = (option.legend || [])[0] || { show: false, data: [] };
+      const selected = legend.selected || {};
+      const colors = cfg.colors || [];
+      const colorAt = (i) => {
+        const c = colors.length ? colors[i % colors.length] : undefined;
+        return typeof c === 'function' ? 'threshold' : c ?? null;
+      };
+
+      let series;
+      if (polar) {
+        const s = userSeries(option)[0] || { data: [] };
+        series = (s.data || []).map((d, i) => ({
+          name: d.name,
+          type,
+          data: [[i, typeof d.value === 'number' ? d.value : num(cfg.series[i])]],
+          color: colorAt(i),
+          visible: selected[d.name] !== false,
+          yAxis: null,
+          curve: arr(cfg.stroke && cfg.stroke.curve, i) ?? null,
+          strokeWidth: num(arr(cfg.stroke && cfg.stroke.width, i)),
+          dash: arr(cfg.stroke && cfg.stroke.dashArray, i) ?? null,
+          opacity: num(arr(cfg.fill && cfg.fill.opacity, i)),
+          fill: 'solid',
+          gradientStops: null,
+          stackGroup: null,
+          dataLabelsEnabled: !!((d.label && d.label.show) ?? (s.label && s.label.show)),
+        }));
+      } else {
+        series = userSeries(option).map((s, i) => {
+          const stops = gradientOf(s);
+          const askedDash = arr(cfg.stroke && cfg.stroke.dashArray, i);
+          const lineType = s.lineStyle && s.lineStyle.type;
+          return {
+            name: s.name,
+            type: seriesType(s),
+            data: (s.data || []).map((p) => (Array.isArray(p) ? [p[0], p[1]] : [p.value[0], p.value[1]])),
+            color: colorAt(i),
+            visible: selected[s.name] !== false,
+            yAxis: axisOf(i),
+            curve: curveOf(s, arr(cfg.stroke && cfg.stroke.curve, i)),
+            strokeWidth:
+              s.type === 'line'
+                ? num(s.lineStyle && s.lineStyle.width)
+                : s.type === 'bar'
+                  ? num(s.itemStyle && s.itemStyle.borderWidth) ?? num(arr(cfg.stroke && cfg.stroke.width, i))
+                  : num(arr(cfg.stroke && cfg.stroke.width, i)),
+            dash: Array.isArray(lineType) ? lineType[0] : askedDash ?? null,
+            opacity: s.areaStyle
+              ? num(s.areaStyle.opacity)
+              : s.type === 'line'
+                ? num(arr(cfg.fill && cfg.fill.opacity, i))
+                : num(s.itemStyle && s.itemStyle.opacity),
+            fill: stops ? 'gradient' : 'solid',
+            gradientStops: stops,
+            stackGroup: s.stack && s.stack !== 'stacked' ? s.stack : null,
+            dataLabelsEnabled: !!(s.label && s.label.show),
+          };
+        });
+      }
+
+      const brushA = card._apexBrush;
+      let brush = null;
+      if (brushA && brushA.chart) {
+        const bo = brushA.chart.getOption();
+        const sel = brushA.w.config.chart && brushA.w.config.chart.selection && brushA.w.config.chart.selection.xaxis;
+        brush = {
+          xaxis: { min: num(bo.xAxis[0].min), max: num(bo.xAxis[0].max) },
+          selection: sel ? { min: sel.min, max: sel.max } : null,
+          size: boxOf(card, '#brush'),
+          series: userSeries(bo).map((s, i) => ({
+            name: s.name,
+            data: (s.data || []).map((p) => [p[0], p[1]]),
+            strokeWidth: s.type === 'line' ? num(s.lineStyle && s.lineStyle.width) : num(arr(brushA.w.config.stroke && brushA.w.config.stroke.width, i)),
+            opacity: s.areaStyle ? num(s.areaStyle.opacity) : num(arr(brushA.w.config.fill && brushA.w.config.fill.opacity, i)),
+            curve: curveOf(s, arr(brushA.w.config.stroke && brushA.w.config.stroke.curve, i)),
+          })),
+        };
+      }
+
+      return {
+        kind: type,
+        stacked: !!cfg.chart.stacked,
+        size: boxOf(card, '#graph'),
+        xaxis: polar ? null : { min: num(option.xAxis[0].min), max: num(option.xAxis[0].max) },
+        series,
+        yaxes: ax,
+        annotations: markers(option),
+        legend: {
+          show: legend.show !== false,
+          position: cfg.legend && cfg.legend.position != null ? cfg.legend.position : null,
+          items:
+            legend.show === false
+              ? []
+              : (legend.data || []).map((d) => {
+                  const name = typeof d === 'string' ? d : d.name;
+                  return {
+                    text: unrich(typeof legend.formatter === 'function' ? legend.formatter(name) : name),
+                    markerVisible: !(typeof d === 'object' && d.icon === 'none'),
+                    active: selected[name] !== false,
+                  };
+                }),
+        },
+        dataLabels: formattedLabels(ec, option),
+        brush,
+      };
+    },
+
+    formatTooltip(card, seriesIndex, x, y) {
+      const a = adapterOf(card);
+      return { x: a.formatTooltipX(x, seriesIndex), y: a.formatTooltipY(seriesIndex, y) };
+    },
+
+    formatYAxis(card, axisIndex, value) {
+      const a = adapterOf(card);
+      const option = a.chart.getOption();
+      const ax = yaxes(card, a, option)[axisIndex];
+      const k = ax && ax.series.length && card._yAxisConfig ? ax.series[0] : axisIndex;
+      const f = option.yAxis[k] && option.yAxis[k].axisLabel && option.yAxis[k].axisLabel.formatter;
+      return typeof f === 'function' ? String(f(value, 0)) : String(value);
+    },
+
+    colorFor(card, seriesIndex, value) {
+      const colors = adapterOf(card).w.config.colors || [];
+      const c = colors[seriesIndex % colors.length];
+      return typeof c === 'function' ? c({ value, seriesIndex, w: adapterOf(card).w }) : c;
+    },
+
+    async clickLegend(card, seriesIndex) {
+      const a = adapterOf(card);
+      const name = a.w.globals.seriesNames[seriesIndex];
+      a.chart.dispatchAction({ type: 'legendToggleSelect', name });
+      await new Promise((r) => setTimeout(r, 300));
+    },
+  };
+})();

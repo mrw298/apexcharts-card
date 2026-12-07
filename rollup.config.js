@@ -19,7 +19,17 @@ const serveopts = {
   },
 };
 
+// ECharts reads process.env.NODE_ENV for its dev-only warnings; browsers have no `process`.
+const nodeEnv = {
+  name: 'node-env',
+  transform: (code) =>
+    code.includes('process.env.NODE_ENV')
+      ? { code: code.replace(/process\.env\.NODE_ENV/g, JSON.stringify(dev ? 'development' : 'production')), map: null }
+      : null,
+};
+
 const plugins = [
+  nodeEnv,
   nodeResolve({}),
   commonjs(),
   typescript(),
