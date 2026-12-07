@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>apexcharts-card harness</title>
+<style>
+  :root { --primary-text-color:#212121; --secondary-text-color:#727272; --card-background-color:#fff;
+          --primary-color:#03a9f4; --accent-color:#ff9800; --divider-color:#e0e0e0; }
+  body { font-family: sans-serif; background:#f0f0f0; margin:8px; }
+  #grid { display:grid; grid-template-columns: repeat(4, 340px); gap:8px; }
+  .cell { background:#fff; border-radius:8px; }
+  .cell h4 { margin:4px 8px; font-size:11px; color:#555; }
+  .section { height: 280px; }
+  ha-card { display:block; }
+</style>
+</head>
+<body>
+<div id="ver"></div>
+<div id="grid"></div>
+<script>
+  const v = new URLSearchParams(location.search).get('v') || '4';
+  document.getElementById('ver').textContent = 'ApexCharts bundle: v' + v;
+  window.__errors = [];
+  window.addEventListener('error', e => window.__errors.push(String(e.message)));
+  window.addEventListener('unhandledrejection', e => window.__errors.push(String(e.reason)));
+  // Fixed clock so v4 and v5 pages get identical data windows.
+  const FIXED_NOW = new Date('2026-12-07T15:00:00Z').getTime();
+  const RealDate = Date;
+  class FakeDate extends RealDate {
+    constructor(...a) { if (a.length === 0) super(FIXED_NOW); else super(...a); }
+    static now() { return FIXED_NOW; }
+  }
+  window.Date = FakeDate;
+
+  // Deterministic value for an entity at a timestamp.
+  function val(id, t) {
+    const seed = [...id].reduce((s, c) => s + c.charCodeAt(0), 0);
+    const h = t / 3600000;
+    return Math.round((20 + 10 * Math.sin(h / 3 + seed) + 4 * Math.cos(h * 1.7 + seed / 7)) * 10) / 10;
+  }
+  const entities = ['sensor.temp_a', 'sensor.temp_b', 'sensor.power', 'sensor.solar', 'sensor.battery', 'sensor.humidity'];
+  const states = {};
+  entities.forEach(id => states[id] = {
+    entity_id: id, state: String(val(id, FIXED_NOW)), last_changed: new RealDate(FIXED_NOW).toISOString(),
+    last_updated: new RealDate(FIXED_NOW).toISOString(),
+    attributes: { friendly_name: id.split('.')[1], unit_of_measurement: id === 'sensor.power' ? 'W' : id === 'sensor.battery' ? '%' : '°C',
+                  forecast: [1,2,3,4,5,6].map(i => ({ t: FIXED_NOW + i*3600000, v: val(id, FIXED_NOW + i*3600000) })) },
+  });
+  const hass = {
+    states, language: 'en', locale: { language: 'en', number_format: 'language', time_format: '24' },
+    config: { time_zone: 'UTC' }, user: { name: 'test' },
+    callApi: async (method, url) => {
+      const u = new URL('http://x/' + url);
+      const start = new RealDate(decodeURIComponent(url.split('/')[2].split('?')[0])).getTime();
+      const end = u.searchParams.get('end_time') ? new RealDate(u.searchParams.get('end_time')).getTime() : FIXED_NOW;
+      const id = u.searchParams.get('filter_entity_id');
+      const out = [];
+      for (let t = Math.ceil(start / 600000) * 600000; t <= end; t += 600000) {
+        const iso = new RealDate(t).toISOString();
+        out.push({ entity_id: id, state: String(val(id, t)), last_changed: iso, last_updated: iso, attributes: {} });
+      }
+      return [out];
+    },
+    callWS: async (msg) => {
+      const start = new RealDate(msg.start_time).getTime(), end = new RealDate(msg.end_time).getTime();
+      const id = msg.statistic_ids[0];
+      const step = { '5minute': 300000, hour: 3600000, day: 86400000 }[msg.period] || 3600000;
+      const out = [];
+      for (let t = Math.floor(start / step) * step; t < end; t += step) {
+        const m = val(id, t);
+        out.push({ statistic_id: id, start: new RealDate(t).toISOString(), end: new RealDate(t + step).toISOString(),
+                   mean: m, min: m - 2, max: m + 2, sum: null, state: m, change: 1, last_reset: null });
+      }
+      return { [id]: out };
+    },
+  };
+
+  const base = { type: 'custom:apexcharts-card', cache: false, graph_span: '24h' };
+  const cards = [
+    ['mixed line/area/column, extremas, now, header', { ...base, header: { show: true, title: 'Mixed', show_states: true, colorize_states: true },
+      now: { show: true, label: 'Now' }, span: { end: 'hour', offset: '+3h' },
+      series: [
+        { entity: 'sensor.temp_a', type: 'line', curve: 'smooth', show: { extremas: true } },
+        { entity: 'sensor.temp_b', type: 'area', curve: 'stepline', stroke_dash: 4 },
+        { entity: 'sensor.humidity', type: 'column', group_by: { duration: '2h', func: 'avg' } } ] }],
+    ['stacked columns, stack_group, datalabels total', { ...base, stacked: true, graph_span: '12h',
+      series: [
+        { entity: 'sensor.power', type: 'column', group_by: { duration: '1h', func: 'max' }, stack_group: 'a' },
+        { entity: 'sensor.solar', type: 'column', group_by: { duration: '1h', func: 'max' }, stack_group: 'a', show: { datalabels: 'total' } },
+        { entity: 'sensor.battery', type: 'column', group_by: { duration: '1h', func: 'max' }, stack_group: 'b' } ] }],
+    ['multi y-axis, soft min/max, align_to', { ...base,
+      yaxis: [ { id: 'temp', min: '~10', max: '~35', decimals: 0 }, { id: 'pwr', opposite: true, min: 0, align_to: 10 } ],
+      series: [ { entity: 'sensor.temp_a', yaxis_id: 'temp' }, { entity: 'sensor.power', yaxis_id: 'pwr', type: 'area' } ] }],
+    ['color_threshold (experimental)', { ...base, experimental: { color_threshold: true },
+      series: [ { entity: 'sensor.temp_a', type: 'area', color_threshold: [ { value: 15, color: 'blue' }, { value: 22, color: 'green' }, { value: 28, color: 'red' } ] } ] }],
+    ['brush (experimental)', { ...base, experimental: { brush: true }, graph_span: '2d', brush: { selection_span: '8h' },
+      series: [ { entity: 'sensor.temp_a', show: { in_brush: true } }, { entity: 'sensor.temp_b' } ] }],
+    ['pie, datalabels percent', { ...base, chart_type: 'pie',
+      series: [ { entity: 'sensor.temp_a', show: { datalabels: 'percent' } }, { entity: 'sensor.temp_b' }, { entity: 'sensor.solar' } ] }],
+    ['donut', { ...base, chart_type: 'donut', series: [ { entity: 'sensor.power' }, { entity: 'sensor.solar' } ] }],
+    ['radialBar', { ...base, chart_type: 'radialBar', series: [ { entity: 'sensor.battery', min: 0, max: 40 }, { entity: 'sensor.humidity', min: 0, max: 40 } ] }],
+    ['scatter', { ...base, chart_type: 'scatter', graph_span: '6h', series: [ { entity: 'sensor.temp_a' }, { entity: 'sensor.temp_b' } ] }],
+    ['layout minimal + statistics', { ...base, layout: 'minimal', graph_span: '3d', header: { show: true, title: 'Stats', show_states: true },
+      series: [ { entity: 'sensor.temp_a', statistics: { type: 'max', period: 'hour' } } ] }],
+    ['apex_config EVAL + annotations, hidden_by_default', { ...base, experimental: { hidden_by_default: true },
+      apex_config: { yaxis: { labels: { formatter: 'EVAL:function(v){ return v.toFixed(0) + "°"; }' } },
+        annotations: { yaxis: [ { y: 25, borderColor: '#f00', label: { text: 'limit' } } ] }, legend: { position: 'top' } },
+      series: [ { entity: 'sensor.temp_a' }, { entity: 'sensor.temp_b', show: { hidden_by_default: true } } ] }],
+    ['offset comparison, extend_to now, data_generator', { ...base, span: { start: 'day' },
+      series: [ { entity: 'sensor.temp_a', extend_to: 'now' }, { entity: 'sensor.temp_a', offset: '-1d', name: 'yesterday', stroke_dash: [6, 3] },
+        { entity: 'sensor.temp_b', name: 'forecast', data_generator: 'return entity.attributes.forecast.map(f => [f.t, f.v]);' } ] }],
+    ['section_mode (280px container)', { ...base, section_mode: true, header: { show: true, title: 'Section' },
+      series: [ { entity: 'sensor.humidity', type: 'area' } ] }, 'section'],
+  ];
+
+  const s = document.createElement('script');
+  s.type = 'module';
+  s.src = 'card-v' + v + '.js'; // copy dist/apexcharts-card.js to card-v4.js / card-v5.js next to this file
+  s.onload = async () => {
+    await customElements.whenDefined('apexcharts-card');
+    for (const [label, conf, cls] of cards) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.innerHTML = `<h4>${label}</h4>`;
+      const holder = document.createElement('div');
+      if (cls) holder.className = cls;
+      const card = document.createElement('apexcharts-card');
+      try { card.setConfig(JSON.parse(JSON.stringify(conf))); } catch (e) { window.__errors.push(label + ': ' + e.message); }
+      card.hass = hass;
+      holder.appendChild(card);
+      cell.appendChild(holder);
+      document.getElementById('grid').appendChild(cell);
+    }
+  };
+  document.head.appendChild(s);
+</script>
+</body>
+</html>

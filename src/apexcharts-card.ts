@@ -987,11 +987,11 @@ class ChartsCard extends LitElement {
       const currentMax = (this._apexChart as any).axes?.w?.globals?.maxX;
       this._headerState = [...this._headerState];
       const chartUpdates: Promise<void>[] = [];
+      const isTimeseries = TIMESERIES_TYPES.includes(this._config.chart_type);
       chartUpdates.push(
-        this._apexChart?.updateOptions(
-          graphData,
-          false,
-          TIMESERIES_TYPES.includes(this._config.chart_type) ? false : true,
+        this._apexChart?.updateOptions(graphData, false, !isTimeseries).then(() =>
+          // ApexCharts 4.x ignores `series` passed through updateOptions() for pie, donut and radialBar
+          isTimeseries ? undefined : this._apexChart?.updateSeries(graphData.series, true),
         ),
       );
       if (this._apexBrush) {
