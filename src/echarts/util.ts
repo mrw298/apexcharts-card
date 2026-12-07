@@ -19,3 +19,10 @@ export const opts = (a: EChart, seriesIndex: number, dataPointIndex = 0): any =>
   config: a.w.config,
   globals: a.w.globals,
 });
+
+/**
+ * The ECharts name of time-series series i. ECharts keys legend items (and their on/off state) by name and draws
+ * one item per name, whereas ApexCharts draws one per series, so a repeated name gets zero-width-space suffixes.
+ */
+export const seriesKey = (names: string[], i: number): string =>
+  names[i] + '\u200b'.repeat(names.slice(0, i).filter((n) => n === names[i]).length);

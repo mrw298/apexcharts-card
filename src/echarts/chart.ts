@@ -5,7 +5,7 @@
 // formatters read (`opts.w.globals.*`), and hands both to translate.ts, which builds the ECharts option.
 import { echarts, ECharts } from './lib';
 import { toECharts } from './translate';
-import { isPolar } from './util';
+import { isPolar, seriesKey } from './util';
 import { formatTooltipX, formatTooltipY } from './legend';
 import { linkBrush, onBrush, registerChart } from './brush';
 
@@ -35,6 +35,9 @@ export function extend(target: any, source: any): any {
   return out;
 }
 
+/** ApexCharts' Utils.parseNumber: parseFloat, so -0 becomes 0 (null stays null). */
+const apexNumber = (v: any) => (v === null || v === undefined ? v : parseFloat(v));
+
 const decimals = (v: unknown) => {
   if (typeof v !== 'number' || !Number.isFinite(v) || Number.isInteger(v)) return 0;
   const s = String(v);
@@ -63,7 +66,8 @@ export class EChart {
       Object.entries(e.selected as Record<string, boolean>).forEach(([name, on]) =>
         on ? this.hidden.delete(name) : this.hidden.add(name),
       );
-      this.w.globals.collapsedSeriesIndices = this._collapsed();
+      // Redraw, as ApexCharts does, so the legend formatter sees the collapsed series' emptied values.
+      this._draw();
     });
     this.chart.on('brush', (e: any) => onBrush(this, e));
     this.chart.on('brushEnd', (e: any) => onBrush(this, e));
@@ -140,7 +144,7 @@ export class EChart {
     const ts = !isPolar(cfg.chart?.type);
     const raw: any[] = cfg.series || [];
     const ys: any[] = ts
-      ? raw.map((s) => (s?.data || []).map((p: any) => (Array.isArray(p) ? p[1] : p?.y ?? p)))
+      ? raw.map((s) => (s?.data || []).map((p: any) => apexNumber(Array.isArray(p) ? p[1] : p?.y ?? p)))
       : raw.map((v) => v);
     const xs: number[] = ts
       ? raw.flatMap((s) => (s?.data || []).map((p: any) => (Array.isArray(p) ? p[0] : p?.x))).filter((x) => typeof x === 'number')
@@ -159,7 +163,8 @@ export class EChart {
   }
 
   private _collapsed(): number[] {
-    return this.w.globals.seriesNames.flatMap((n, i) => (this.hidden.has(n) ? [i] : []));
+    const names = this.w.globals.seriesNames;
+    return names.flatMap((n, i) => (this.hidden.has(this.isTimeseries ? seriesKey(names, i) : n) ? [i] : []));
   }
 
   /**
@@ -192,6 +197,8 @@ export class EChart {
     if (!this.chart) return;
     this.w.globals = this._globals(this.w.config);
     this.w.globals.collapsedSeriesIndices = this._collapsed();
+    // LIBRARY DEFAULT: ApexCharts empties a collapsed series' values, so the card's legend shows N/A for it.
+    if (this.isTimeseries) this.w.globals.collapsedSeriesIndices.forEach((i) => (this.w.globals.series[i] = []));
     this._resize();
     this.chart.setOption(toECharts(this), { notMerge: true });
     linkBrush(this);
