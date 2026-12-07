@@ -1,4 +1,6 @@
 // ApexCharts' formatting behaviours that users and the card rely on, reimplemented without ApexCharts.
+import { intlLocale } from '../locales';
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
@@ -14,6 +16,7 @@ const names = (locale: string, opt: Intl.DateTimeFormatOptions, d: Date) => {
 /** ApexCharts date format strings (tooltip.x.format, xaxis.labels.format): yyyy MMM dd HH:mm:ss TT and friends. */
 export function apexDate(ts: number, format: string, locale = 'en', utc = false): string {
   const d = new Date(ts);
+  locale = intlLocale(locale);
   const g = utc
     ? { y: d.getUTCFullYear(), M: d.getUTCMonth(), d: d.getUTCDate(), w: d.getUTCDay(), H: d.getUTCHours(), m: d.getUTCMinutes(), s: d.getUTCSeconds(), f: d.getUTCMilliseconds() }
     : { y: d.getFullYear(), M: d.getMonth(), d: d.getDate(), w: d.getDay(), H: d.getHours(), m: d.getMinutes(), s: d.getSeconds(), f: d.getMilliseconds() };

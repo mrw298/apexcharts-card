@@ -13,7 +13,7 @@ import {
 import { ChartCardConfig } from './types';
 import { computeName, computeUom, is12Hour, mergeDeep, myFormatNumber, prettyPrintTime } from './utils';
 import { layoutMinimal } from './layouts/minimal';
-import { getLocales, getDefaultLocale } from './locales';
+import { isKnownLocale } from './locales';
 import GraphEntry from './graphEntry';
 
 export function getLayoutConfig(
@@ -21,17 +21,10 @@ export function getLayoutConfig(
   hass: HomeAssistant | undefined = undefined,
   graphs: (GraphEntry | undefined)[] | undefined,
 ): unknown {
-  const locales = getLocales();
   const def = {
     chart: {
       height: config.section_mode ? '100%' : undefined,
-      locales: [
-        (config.locale && locales[config.locale]) || (hass?.language && locales[hass.language]) || getDefaultLocale(),
-      ],
-      defaultLocale:
-        (config.locale && locales[config.locale] && config.locale) ||
-        (hass?.language && locales[hass.language] && hass.language) ||
-        'en',
+      defaultLocale: getChartLocale(config, hass),
       type: config.chart_type || DEFAULT_SERIE_TYPE,
       stacked: config?.stacked,
       foreColor: 'var(--primary-text-color)',
@@ -112,16 +105,9 @@ export function getBrushLayoutConfig(
   hass: HomeAssistant | undefined = undefined,
   id: string,
 ): unknown {
-  const locales = getLocales();
   const def = {
     chart: {
-      locales: [
-        (config.locale && locales[config.locale]) || (hass?.language && locales[hass.language]) || getDefaultLocale(),
-      ],
-      defaultLocale:
-        (config.locale && locales[config.locale] && config.locale) ||
-        (hass?.language && locales[hass.language] && hass.language) ||
-        'en',
+      defaultLocale: getChartLocale(config, hass),
       type: config.chart_type || DEFAULT_SERIE_TYPE,
       stacked: config?.stacked,
       foreColor: 'var(--primary-text-color)',
@@ -177,6 +163,12 @@ export function getBrushLayoutConfig(
     },
   };
   return config.brush?.apex_config ? mergeDeep(def, evalApexConfig(config.brush.apex_config)) : def;
+}
+
+function getChartLocale(config: ChartCardConfig, hass: HomeAssistant | undefined): string {
+  if (isKnownLocale(config.locale)) return config.locale as string;
+  if (isKnownLocale(hass?.language)) return hass?.language as string;
+  return 'en';
 }
 
 function getFillOpacity(config: ChartCardConfig, brush: boolean): number[] {
